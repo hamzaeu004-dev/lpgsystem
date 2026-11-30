@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import PURCHASE_CATEGORIES from '../../config/purchaseCategories';
+import SALES_CATEGORIES from '../../config/salesCategories';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FaHome,
@@ -16,7 +17,8 @@ import {
   FaTimes,
   FaChevronLeft,
   FaChevronDown,
-  FaFire
+  FaFire,
+  FaTruck
 } from 'react-icons/fa';
 
 const Sidebar = ({ isOpen, setIsOpen }) => {
@@ -30,8 +32,14 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
       icon: <FaShoppingBag />,
       children: PURCHASE_CATEGORIES.map((c) => ({ path: c.path, label: c.label }))
     },
+    { path: '/suppliers', label: 'Suppliers', icon: <FaTruck /> },
     { path: '/expense', label: 'Expense', icon: <FaWallet /> },
-    { path: '/sales', label: 'Sales & Billing', icon: <FaShoppingCart /> },
+    {
+      path: '/sales',
+      label: 'Sales & Billing',
+      icon: <FaShoppingCart />,
+      children: SALES_CATEGORIES.map((c) => ({ path: c.path, label: c.label }))
+    },
     { path: '/committee-collection', label: 'Committee Collection', icon: <FaHandHoldingUsd /> },
     { path: '/shops', label: 'Shops & Outlets', icon: <FaStore /> },
     { path: '/customers', label: 'Customers', icon: <FaUsers /> },

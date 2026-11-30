@@ -1,208 +1,169 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  FaGasPump,
-  FaStore,
-  FaExchangeAlt,
-  FaCheckCircle,
-  FaSearch,
-  FaTimes,
-  FaPlus,
-  FaRedo,
-  FaWeightHanging,
-  FaWarehouse
-} from 'react-icons/fa';
+import { FaGasPump, FaPlus, FaTimes, FaEdit, FaTrash, FaPowerOff, FaBoxes, FaWarehouse } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import {
-  updateCylinderStatus,
-  transferCylinderBranch,
-  addCylinder
-} from '../../features/inventory/inventorySlice';
+  fetchSizes,
+  createSize,
+  updateSize,
+  deleteSize,
+  fetchStock,
+  saveOpeningStock,
+} from '../../features/cylinders/cylinderSlice';
+
+const inputClass =
+  'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7]';
+const labelClass = 'text-xs font-bold text-slate-700 dark:text-slate-300 uppercase';
+const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
+const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
+
+const emptyOpeningRow = { cylinder_size_id: '', regulator_number: 22, filled_quantity: 0, empty_quantity: 0 };
+
+// Shared modal frame
+const Modal = ({ title, onClose, children }) =>
+  createPortal(
+    <AnimatePresence>
+      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95, y: 20 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.95, y: 20 }}
+          className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
+            <h3 className="text-xl font-bold">{title}</h3>
+            <button
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <FaTimes />
+            </button>
+          </div>
+          {children}
+        </motion.div>
+      </div>
+    </AnimatePresence>,
+    document.body
+  );
 
 const Cylinders = () => {
   const dispatch = useDispatch();
-  const { cylinders = [] } = useSelector((state) => state.inventory || {});
-  const { shops = [] } = useSelector((state) => state.shops || {});
+  const { shops } = useSelector((state) => state.shops);
+  const { sizes, stocks, stockSummary, loadingSizes, loadingStock } = useSelector((state) => state.cylinders);
 
-  // Identify Main Branch (Default SHOP-001 or shop named "Main Central Depot")
-  const mainBranchObj = shops.find(
-    (s) => s.id === 'SHOP-001' || s.name.toLowerCase().includes('main')
-  ) || shops[0] || { id: 'SHOP-001', name: 'Main Central Depot' };
+  const [tab, setTab] = useState('stock'); // 'stock' | 'sizes'
+  const [branchFilter, setBranchFilter] = useState(''); // '' = all branches
 
-  // Filter States
-  const [searchTerm, setSearchTerm] = useState('');
-  const [branchFilter, setBranchFilter] = useState('all'); // 'all' | 'main' | 'other' | shopId
-  const [weightFilter, setWeightFilter] = useState('all'); // 'all' | '11.8' | '15.0' | '45.4'
-  const [statusFilter, setStatusFilter] = useState('refill'); // Default showing Empty Cylinders ('refill')
+  // Size modal
+  const [sizeModalOpen, setSizeModalOpen] = useState(false);
+  const [editingSize, setEditingSize] = useState(null);
+  const [sizeForm, setSizeForm] = useState({ name: '', weight: '' });
 
-  // Transfer Modal State
-  const [transferCylinder, setTransferCylinder] = useState(null);
-  const [targetShopId, setTargetShopId] = useState('');
+  // Opening stock modal
+  const [openingModalOpen, setOpeningModalOpen] = useState(false);
+  const [openingBranch, setOpeningBranch] = useState('');
+  const [openingRows, setOpeningRows] = useState([emptyOpeningRow]);
 
-  // Register Empty Modal State
-  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
-  const [newEmptyCylinder, setNewEmptyCylinder] = useState({
-    serialNo: '',
-    type: 'Domestic 11.8 kg',
-    weightKg: 11.8,
-    tareWeightKg: 13.5,
-    shopId: mainBranchObj.id,
-    returnDate: new Date().toISOString().split('T')[0],
-  });
+  const [saving, setSaving] = useState(false);
 
-  // Calculate Metrics
-  const emptyCylinders = cylinders.filter((c) => c.status === 'refill');
-  const emptyMainBranchCount = emptyCylinders.filter(
-    (c) => c.shopId === mainBranchObj.id
-  ).length;
-  const emptyOtherBranchesCount = emptyCylinders.filter(
-    (c) => c.shopId !== mainBranchObj.id
-  ).length;
+  useEffect(() => {
+    dispatch(fetchSizes());
+  }, [dispatch]);
 
-  const filledStockCount = cylinders.filter((c) => c.status === 'stock').length;
-  const withCustomerCount = cylinders.filter((c) => c.status === 'customer').length;
+  // Reload stock whenever the branch filter changes
+  useEffect(() => {
+    dispatch(fetchStock(branchFilter));
+  }, [dispatch, branchFilter]);
 
-  // Weight-wise Empty Cylinder Breakdown Matrix
-  const weightCategories = [
-    { label: 'Domestic 11.8 kg', weight: 11.8, tare: 13.5 },
-    { label: 'Commercial 15.0 kg', weight: 15.0, tare: 16.5 },
-    { label: 'Commercial 45.4 kg', weight: 45.4, tare: 42.0 },
-  ];
+  const activeSizes = sizes.filter((s) => s.status);
 
-  const getWeightBreakdown = (weightVal) => {
-    const totalEmptyForWeight = emptyCylinders.filter(
-      (c) => Number(c.weightKg) === weightVal || c.type.includes(String(weightVal))
-    );
-    const mainCount = totalEmptyForWeight.filter(
-      (c) => c.shopId === mainBranchObj.id
-    ).length;
-    const otherCount = totalEmptyForWeight.filter(
-      (c) => c.shopId !== mainBranchObj.id
-    ).length;
-
-    return {
-      total: totalEmptyForWeight.length,
-      main: mainCount,
-      other: otherCount,
-    };
+  // ---------- Size actions ----------
+  const openAddSize = () => {
+    setEditingSize(null);
+    setSizeForm({ name: '', weight: '' });
+    setSizeModalOpen(true);
   };
 
-  // Filtered Table Data
-  const filteredCylinders = cylinders.filter((cyl) => {
-    // Status Filter
-    if (statusFilter !== 'all' && cyl.status !== statusFilter) return false;
-
-    // Search term match (Serial No / Reg No, Type, Shop Name)
-    const searchMatch =
-      cyl.serialNo.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      cyl.type.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (cyl.shopName && cyl.shopName.toLowerCase().includes(searchTerm.toLowerCase()));
-
-    if (!searchMatch) return false;
-
-    // Weight Filter match
-    if (weightFilter !== 'all') {
-      const weightNum = parseFloat(weightFilter);
-      const isWeightMatch =
-        Number(cyl.weightKg) === weightNum || cyl.type.includes(weightFilter);
-      if (!isWeightMatch) return false;
-    }
-
-    // Branch Filter match
-    if (branchFilter === 'main') {
-      if (cyl.shopId !== mainBranchObj.id) return false;
-    } else if (branchFilter === 'other') {
-      if (cyl.shopId === mainBranchObj.id) return false;
-    } else if (branchFilter !== 'all') {
-      if (cyl.shopId !== branchFilter) return false;
-    }
-
-    return true;
-  });
-
-  // Handlers
-  const handleOpenTransferModal = (cyl) => {
-    setTransferCylinder(cyl);
-    // default target to Main Branch if currently at another branch, or first available shop
-    const defaultTarget =
-      cyl.shopId === mainBranchObj.id
-        ? shops.find((s) => s.id !== mainBranchObj.id)?.id || ''
-        : mainBranchObj.id;
-    setTargetShopId(defaultTarget);
+  const openEditSize = (size) => {
+    setEditingSize(size);
+    setSizeForm({ name: size.name, weight: size.weight });
+    setSizeModalOpen(true);
   };
 
-  const handleTransferSubmit = (e) => {
+  const handleSizeSubmit = async (e) => {
     e.preventDefault();
-    if (!transferCylinder || !targetShopId) {
-      toast.error('Please select a valid destination branch');
-      return;
+    setSaving(true);
+    try {
+      if (editingSize) {
+        await dispatch(updateSize({ id: editingSize.id, data: sizeForm })).unwrap();
+        toast.success('Cylinder size updated.');
+      } else {
+        await dispatch(createSize(sizeForm)).unwrap();
+        toast.success('Cylinder size added.');
+      }
+      setSizeModalOpen(false);
+    } catch {
+      // Error message is already shown by the axios interceptor
+    } finally {
+      setSaving(false);
     }
-
-    const targetShop = shops.find((s) => s.id === targetShopId);
-    const targetShopName = targetShop?.name || 'Selected Branch';
-
-    dispatch(
-      transferCylinderBranch({
-        id: transferCylinder.id,
-        targetShopId,
-        targetShopName,
-      })
-    );
-
-    toast.success(
-      `Cylinder ${transferCylinder.serialNo} transferred to ${targetShopName}!`
-    );
-    setTransferCylinder(null);
   };
 
-  const handleMarkRefilled = (cyl) => {
-    dispatch(
-      updateCylinderStatus({
-        id: cyl.id,
-        status: 'stock',
-      })
-    );
-    toast.success(`Cylinder ${cyl.serialNo} refilled & added to Stock!`);
+  const handleToggleSize = async (size) => {
+    try {
+      await dispatch(updateSize({ id: size.id, data: { status: !size.status } })).unwrap();
+      toast.success(size.status ? 'Size deactivated.' : 'Size activated.');
+    } catch {
+      // shown by interceptor
+    }
   };
 
-  const handleRegisterEmptySubmit = (e) => {
+  const handleDeleteSize = async (size) => {
+    if (!window.confirm(`Delete cylinder size "${size.name}"?`)) return;
+    try {
+      await dispatch(deleteSize(size.id)).unwrap();
+      toast.success('Cylinder size deleted.');
+    } catch {
+      // e.g. "This cylinder size is used in stock..." — shown by interceptor
+    }
+  };
+
+  // ---------- Opening stock actions ----------
+  const openOpeningStock = () => {
+    setOpeningBranch(branchFilter || shops[0]?.id || '');
+    setOpeningRows([{ ...emptyOpeningRow, cylinder_size_id: activeSizes[0]?.id || '' }]);
+    setOpeningModalOpen(true);
+  };
+
+  const updateOpeningRow = (index, field, value) => {
+    setOpeningRows((rows) => rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
+  };
+
+  const handleOpeningSubmit = async (e) => {
     e.preventDefault();
-    if (!newEmptyCylinder.serialNo) {
-      toast.error('Cylinder Serial / Registration Number is required');
-      return;
+    setSaving(true);
+    try {
+      await dispatch(
+        saveOpeningStock({
+          branch_id: Number(openingBranch),
+          items: openingRows.map((row) => ({
+            cylinder_size_id: Number(row.cylinder_size_id),
+            regulator_number: Number(row.regulator_number),
+            filled_quantity: Number(row.filled_quantity),
+            empty_quantity: Number(row.empty_quantity),
+          })),
+        })
+      ).unwrap();
+      toast.success('Opening stock saved.');
+      setOpeningModalOpen(false);
+      dispatch(fetchStock(branchFilter));
+    } catch {
+      // shown by interceptor
+    } finally {
+      setSaving(false);
     }
-
-    const shopObj = shops.find((s) => s.id === newEmptyCylinder.shopId) || mainBranchObj;
-
-    const created = {
-      id: `CYL-2026-${Date.now().toString().slice(-4)}`,
-      serialNo: newEmptyCylinder.serialNo,
-      type: newEmptyCylinder.type,
-      weightKg: Number(newEmptyCylinder.weightKg),
-      tareWeightKg: Number(newEmptyCylinder.tareWeightKg),
-      shopId: shopObj.id,
-      shopName: shopObj.name,
-      status: 'refill', // Empty Cylinder
-      customerId: null,
-      customerName: null,
-      depositPkr: newEmptyCylinder.weightKg > 20 ? 15000 : 4500,
-      lastRefillDate: new Date().toISOString().split('T')[0],
-      returnDate: newEmptyCylinder.returnDate,
-    };
-
-    dispatch(addCylinder(created));
-    toast.success(`Empty Cylinder ${newEmptyCylinder.serialNo} registered at ${shopObj.name}!`);
-    setIsRegisterModalOpen(false);
-    setNewEmptyCylinder({
-      serialNo: '',
-      type: 'Domestic 11.8 kg',
-      weightKg: 11.8,
-      tareWeightKg: 13.5,
-      shopId: mainBranchObj.id,
-      returnDate: new Date().toISOString().split('T')[0],
-    });
   };
 
   return (
@@ -212,536 +173,272 @@ const Cylinders = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center space-x-3">
             <FaGasPump className="text-[#9B1C1C] dark:text-red-400" />
-            <span>Cylinder Logistics & Empty Fleet Control</span>
+            <span>Cylinders & Stock</span>
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">
-            Branch-wise empty cylinder tracking, capacity/weight breakdown, registration numbers, and transfer logistics
+            Filled and empty cylinders per branch, size and regulator
           </p>
         </div>
 
-        <button
-          onClick={() => setIsRegisterModalOpen(true)}
-          className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#9B1C1C]/25 cursor-pointer shrink-0"
-        >
-          <FaPlus size={12} />
-          <span>Log / Return Empty Cylinder</span>
-        </button>
+        {tab === 'stock' ? (
+          <button onClick={openOpeningStock} className="btn-primary flex items-center space-x-2 text-sm cursor-pointer shrink-0">
+            <FaPlus size={12} />
+            <span>Opening Stock</span>
+          </button>
+        ) : (
+          <button onClick={openAddSize} className="btn-primary flex items-center space-x-2 text-sm cursor-pointer shrink-0">
+            <FaPlus size={12} />
+            <span>Add Cylinder Size</span>
+          </button>
+        )}
       </div>
 
-      {/* Top Summary KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} className="card-premium border-l-4 border-l-rose-600">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Total Empty Fleet</p>
-              <p className="text-3xl font-black text-rose-600 dark:text-rose-400 mt-1">{emptyCylinders.length}</p>
-              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 font-medium">Awaiting refill / plant dispatch</p>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center text-xl font-bold shrink-0">
-              <FaRedo />
-            </div>
-          </div>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="card-premium border-l-4 border-l-indigo-600">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Main Branch Empty</p>
-              <p className="text-3xl font-black text-indigo-600 dark:text-indigo-400 mt-1">{emptyMainBranchCount}</p>
-              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 font-medium">{mainBranchObj.name}</p>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xl font-bold shrink-0">
-              <FaWarehouse />
-            </div>
-          </div>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="card-premium border-l-4 border-l-amber-600">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Other Branches Empty</p>
-              <p className="text-3xl font-black text-amber-600 dark:text-amber-400 mt-1">{emptyOtherBranchesCount}</p>
-              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 font-medium">Outlets & Secondary Outlets</p>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center text-xl font-bold shrink-0">
-              <FaStore />
-            </div>
-          </div>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="card-premium border-l-4 border-l-emerald-600">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Filled / In Stock</p>
-              <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{filledStockCount}</p>
-              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 font-medium">Ready for dispatch ({withCustomerCount} rented)</p>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xl font-bold shrink-0">
-              <FaCheckCircle />
-            </div>
-          </div>
-        </motion.div>
-      </div>
-
-      {/* Main Branch vs Other Branches Weight-Wise Distribution Matrix */}
-      <div className="card-premium space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div>
-            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center space-x-2">
-              <FaWeightHanging className="text-[#9B1C1C] dark:text-red-400" />
-              <span>Empty Cylinders Breakdown (Main Branch vs Outlets)</span>
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Comparison of empty cylinder units categorized by net weight capacity across Main Central Depot & Outlets
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {weightCategories.map((cat) => {
-            const data = getWeightBreakdown(cat.weight);
-            const mainPct = data.total > 0 ? Math.round((data.main / data.total) * 100) : 0;
-
-            return (
-              <div
-                key={cat.weight}
-                className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                      Category Capacity
-                    </span>
-                    <h4 className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
-                      {cat.label}
-                    </h4>
-                  </div>
-                  <span className="px-3 py-1 bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 rounded-xl text-xs font-black">
-                    {data.total} Empty Units
-                  </span>
-                </div>
-
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-between items-center text-slate-700 dark:text-slate-300">
-                    <span className="flex items-center space-x-1.5 font-bold">
-                      <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-                      <span>Main Branch ({mainBranchObj.name}):</span>
-                    </span>
-                    <strong className="font-mono font-black text-indigo-600 dark:text-indigo-400 text-sm">
-                      {data.main} units
-                    </strong>
-                  </div>
-
-                  <div className="flex justify-between items-center text-slate-700 dark:text-slate-300">
-                    <span className="flex items-center space-x-1.5 font-bold">
-                      <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                      <span>Other Branches / Outlets:</span>
-                    </span>
-                    <strong className="font-mono font-black text-amber-600 dark:text-amber-400 text-sm">
-                      {data.other} units
-                    </strong>
-                  </div>
-                </div>
-
-                {/* Progress Bar */}
-                <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden flex">
-                  <div
-                    style={{ width: `${mainPct}%` }}
-                    className="bg-indigo-600 h-full"
-                    title={`Main Branch: ${mainPct}%`}
-                  ></div>
-                  <div
-                    style={{ width: `${100 - mainPct}%` }}
-                    className="bg-amber-500 h-full"
-                    title={`Other Branches: ${100 - mainPct}%`}
-                  ></div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Filter & Control Bar */}
-      <div className="card-premium flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 p-4">
-        {/* Search Input */}
-        <div className="relative flex-1">
-          <FaSearch className="absolute left-3.5 top-3 text-slate-400" size={14} />
-          <input
-            type="text"
-            placeholder="Search by Registration No / Serial #, Capacity, or Branch..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#9B1C1C]/30 focus:border-[#9B1C1C] w-full font-medium"
-          />
-        </div>
-
-        {/* Filters */}
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold rounded-xl px-3 py-2 outline-none cursor-pointer"
+      {/* Tabs */}
+      <div className="flex gap-2">
+        {[
+          { key: 'stock', label: 'Stock', icon: FaWarehouse },
+          { key: 'sizes', label: 'Cylinder Sizes', icon: FaBoxes },
+        ].map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold border cursor-pointer transition-colors ${
+              tab === key
+                ? 'bg-[#9B1C1C] text-white border-[#9B1C1C]'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
           >
-            <option value="refill">🔴 Empty Cylinders (Refill Pending)</option>
-            <option value="stock">🟢 Filled / In Stock</option>
-            <option value="customer">🔵 With Customer</option>
-            <option value="all">⚪ All Statuses</option>
-          </select>
-
-          {/* Branch Filter */}
-          <select
-            value={branchFilter}
-            onChange={(e) => setBranchFilter(e.target.value)}
-            className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold rounded-xl px-3 py-2 outline-none cursor-pointer"
-          >
-            <option value="all">🏢 All Locations & Branches</option>
-            <option value="main">🏰 Main Branch Only ({mainBranchObj.name})</option>
-            <option value="other">🏪 Other Outlets / Branches Only</option>
-            {shops
-              .filter((s) => s.id !== mainBranchObj.id)
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  📍 {s.name}
-                </option>
-              ))}
-          </select>
-
-          {/* Weight Filter */}
-          <select
-            value={weightFilter}
-            onChange={(e) => setWeightFilter(e.target.value)}
-            className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold rounded-xl px-3 py-2 outline-none cursor-pointer"
-          >
-            <option value="all">⚖️ All Weight Capacities</option>
-            <option value="11.8">Domestic (11.8 KG)</option>
-            <option value="15.0">Commercial (15.0 KG)</option>
-            <option value="45.4">Commercial (45.4 KG)</option>
-          </select>
-        </div>
+            <Icon /> {label}
+          </button>
+        ))}
       </div>
 
-      {/* Empty Cylinder Inventory Fleet Table */}
-      <div className="card-premium p-0 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-          <h3 className="font-extrabold text-slate-900 dark:text-white text-base flex items-center space-x-2">
-            <FaGasPump className="text-[#9B1C1C] dark:text-red-400" />
-            <span>Registration Detail & Empty Fleet Directory</span>
-          </h3>
-          <span className="text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full">
-            Showing {filteredCylinders.length} cylinders
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="table-premium">
-            <thead>
-              <tr>
-                <th>Registration / Serial #</th>
-                <th>Capacity / Type</th>
-                <th>Tare Weight (Khali)</th>
-                <th>Branch Location</th>
-                <th>Condition / Status</th>
-                <th>Return Date</th>
-                <th>Logistics Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredCylinders.length > 0 ? (
-                filteredCylinders.map((cyl) => {
-                  const isMainBranch = cyl.shopId === mainBranchObj.id;
-                  const isEmpty = cyl.status === 'refill';
-
-                  return (
-                    <tr key={cyl.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                      {/* Registration / Serial No */}
-                      <td className="font-mono text-sm font-extrabold text-slate-900 dark:text-white flex items-center space-x-2">
-                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs ${
-                          isEmpty ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                        }`}>
-                          <FaGasPump size={12} />
-                        </div>
-                        <span className="tracking-wider">{cyl.serialNo}</span>
-                      </td>
-
-                      {/* Capacity / Type */}
-                      <td className="font-bold text-slate-800 dark:text-slate-200">
-                        {cyl.type}
-                        <span className="block text-[10px] text-slate-400 font-normal">
-                          Net: {cyl.weightKg} KG
-                        </span>
-                      </td>
-
-                      {/* Tare Weight */}
-                      <td className="font-mono text-xs font-bold text-slate-600 dark:text-slate-300">
-                        {cyl.tareWeightKg ? `${cyl.tareWeightKg} KG` : '13.5 KG'}
-                      </td>
-
-                      {/* Branch Location */}
-                      <td>
-                        <span
-                          className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl text-xs font-extrabold ${
-                            isMainBranch
-                              ? 'bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
-                              : 'bg-amber-50 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                          }`}
-                        >
-                          {isMainBranch ? <FaWarehouse size={10} /> : <FaStore size={10} />}
-                          <span>{cyl.shopName || (isMainBranch ? mainBranchObj.name : 'Branch Outlet')}</span>
-                        </span>
-                      </td>
-
-                      {/* Status */}
-                      <td>
-                        <span
-                          className={`badge-premium ${
-                            cyl.status === 'refill'
-                              ? 'badge-danger'
-                              : cyl.status === 'stock'
-                              ? 'badge-success'
-                              : 'badge-info'
-                          }`}
-                        >
-                          {cyl.status === 'refill' && '🔴 Empty (Refill Pending)'}
-                          {cyl.status === 'stock' && '🟢 Filled In Stock'}
-                          {cyl.status === 'customer' && '🔵 Rent with Customer'}
-                        </span>
-                      </td>
-
-                      {/* Return Date */}
-                      <td className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                        {cyl.returnDate || cyl.lastRefillDate || '-'}
-                      </td>
-
-                      {/* Logistics Actions */}
-                      <td>
-                        <div className="flex items-center space-x-2">
-                          {/* Transfer Branch Button */}
-                          <button
-                            onClick={() => handleOpenTransferModal(cyl)}
-                            title="Transfer Cylinder to Another Branch / Main Central Depot"
-                            className="px-2.5 py-1.5 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/80 border border-indigo-200 dark:border-indigo-800 rounded-xl text-xs font-bold transition-colors flex items-center space-x-1 cursor-pointer"
-                          >
-                            <FaExchangeAlt size={10} />
-                            <span>Transfer</span>
-                          </button>
-
-                          {/* Mark Refilled Button */}
-                          {cyl.status === 'refill' && (
-                            <button
-                              onClick={() => handleMarkRefilled(cyl)}
-                              title="Mark as Refilled and return to Stock"
-                              className="px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-bold transition-colors flex items-center space-x-1 cursor-pointer"
-                            >
-                              <FaCheckCircle size={10} />
-                              <span>Refill to Stock</span>
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              ) : (
-                <tr>
-                  <td colSpan="7" className="text-center py-12 text-slate-400 dark:text-slate-500">
-                    <FaGasPump className="mx-auto text-3xl mb-2 opacity-50" />
-                    <p className="font-bold text-slate-700 dark:text-slate-300">No Cylinders Found</p>
-                    <p className="text-xs">Try adjusting your search query, branch filter, or weight capacity.</p>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Transfer Cylinder Branch Modal */}
-      {transferCylinder && createPortal(
-        <AnimatePresence>
-          <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative my-auto w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+      {/* ---------- STOCK TAB ---------- */}
+      {tab === 'stock' && (
+        <>
+          <div className="flex items-center gap-3">
+            <label className={labelClass}>Branch</label>
+            <select
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white cursor-pointer"
             >
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                  <FaExchangeAlt className="text-[#9B1C1C] dark:text-red-400" />
-                  <span>Transfer Empty Cylinder Branch</span>
-                </h3>
-                <button
-                  onClick={() => setTransferCylinder(null)}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  <FaTimes />
-                </button>
+              <option value="">All Branches</option>
+              {shops.map((shop) => (
+                <option key={shop.id} value={shop.id}>{shop.name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="card-premium">
+              <p className="text-xs text-slate-400 font-bold uppercase">Total Cylinders</p>
+              <p className="text-3xl font-black text-slate-900 dark:text-white mt-1">{stockSummary.total_cylinders}</p>
+            </div>
+            <div className="card-premium border-l-4 border-l-emerald-500">
+              <p className="text-xs text-slate-400 font-bold uppercase">Filled</p>
+              <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{stockSummary.total_filled}</p>
+            </div>
+            <div className="card-premium border-l-4 border-l-rose-600">
+              <p className="text-xs text-slate-400 font-bold uppercase">Empty</p>
+              <p className="text-3xl font-black text-rose-600 dark:text-rose-400 mt-1">{stockSummary.total_empty}</p>
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+            {loadingStock ? (
+              <p className="p-8 text-center text-sm text-slate-500">Loading stock...</p>
+            ) : stocks.length === 0 ? (
+              <p className="p-8 text-center text-sm text-slate-500">No stock yet. Click "Opening Stock" to add the cylinders you already have.</p>
+            ) : (
+              <table className="w-full">
+                <thead className="bg-slate-50 dark:bg-slate-800/60">
+                  <tr>
+                    <th className={thClass}>Branch</th>
+                    <th className={thClass}>Cylinder</th>
+                    <th className={thClass}>Regulator</th>
+                    <th className={thClass}>Filled</th>
+                    <th className={thClass}>Empty</th>
+                    <th className={thClass}>Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {stocks.map((s) => (
+                    <tr key={s.id}>
+                      <td className={tdClass}>{s.branch}</td>
+                      <td className={tdClass}>{s.cylinder_size} ({Number(s.weight)} kg)</td>
+                      <td className={tdClass}>{s.regulator_number}</td>
+                      <td className={`${tdClass} font-bold text-emerald-600 dark:text-emerald-400`}>{s.filled_quantity}</td>
+                      <td className={`${tdClass} font-bold text-rose-600 dark:text-rose-400`}>{s.empty_quantity}</td>
+                      <td className={`${tdClass} font-bold`}>{s.total_cylinders}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* ---------- SIZES TAB ---------- */}
+      {tab === 'sizes' && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+          {loadingSizes ? (
+            <p className="p-8 text-center text-sm text-slate-500">Loading sizes...</p>
+          ) : sizes.length === 0 ? (
+            <p className="p-8 text-center text-sm text-slate-500">No cylinder sizes. Click "Add Cylinder Size".</p>
+          ) : (
+            <table className="w-full">
+              <thead className="bg-slate-50 dark:bg-slate-800/60">
+                <tr>
+                  <th className={thClass}>Name</th>
+                  <th className={thClass}>Gas Weight</th>
+                  <th className={thClass}>Status</th>
+                  <th className={`${thClass} text-right`}>Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {sizes.map((size) => (
+                  <tr key={size.id}>
+                    <td className={`${tdClass} font-bold`}>{size.name}</td>
+                    <td className={tdClass}>{Number(size.weight)} kg</td>
+                    <td className={tdClass}>
+                      <span className={`badge-premium ${size.status ? 'badge-success' : 'badge-danger'}`}>
+                        {size.status ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td className={`${tdClass} text-right`}>
+                      <div className="inline-flex gap-2">
+                        <button
+                          onClick={() => openEditSize(size)}
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <FaEdit /> Edit
+                        </button>
+                        <button
+                          onClick={() => handleToggleSize(size)}
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
+                        >
+                          <FaPowerOff /> {size.status ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          onClick={() => handleDeleteSize(size)}
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                        >
+                          <FaTrash /> Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {/* ---------- Add / Edit Size Modal ---------- */}
+      {sizeModalOpen && (
+        <Modal title={editingSize ? 'Edit Cylinder Size' : 'Add Cylinder Size'} onClose={() => setSizeModalOpen(false)}>
+          <form onSubmit={handleSizeSubmit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className={labelClass}>Name</label>
+                <input type="text" required placeholder="e.g. Domestic" value={sizeForm.name}
+                  onChange={(e) => setSizeForm({ ...sizeForm, name: e.target.value })} className={inputClass} />
               </div>
+              <div>
+                <label className={labelClass}>Gas Weight (kg)</label>
+                <input type="number" required min="0.01" step="0.01" placeholder="e.g. 11.8" value={sizeForm.weight}
+                  onChange={(e) => setSizeForm({ ...sizeForm, weight: e.target.value })} className={inputClass} />
+              </div>
+            </div>
+            <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onClick={() => setSizeModalOpen(false)}
+                className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="btn-primary cursor-pointer disabled:opacity-60">
+                {saving ? 'Saving...' : editingSize ? 'Save Changes' : 'Add Size'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
-              <form onSubmit={handleTransferSubmit} className="space-y-4">
-                <div className="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
-                  <p className="text-slate-500 dark:text-slate-400 font-semibold">Cylinder Information:</p>
-                  <p className="text-slate-900 dark:text-white font-mono font-extrabold text-sm">
-                    {transferCylinder.serialNo} ({transferCylinder.type})
-                  </p>
-                  <p className="text-slate-600 dark:text-slate-300">
-                    Current Location: <strong className="text-[#9B1C1C] dark:text-red-400">{transferCylinder.shopName}</strong>
-                  </p>
-                </div>
+      {/* ---------- Opening Stock Modal ---------- */}
+      {openingModalOpen && (
+        <Modal title="Opening Stock" onClose={() => setOpeningModalOpen(false)}>
+          <form onSubmit={handleOpeningSubmit} className="space-y-4">
+            <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-xl p-3">
+              The numbers you enter replace the current count for that branch, size and regulator.
+            </p>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">
-                    Select Destination Branch / Depot
-                  </label>
-                  <select
-                    value={targetShopId}
-                    onChange={(e) => setTargetShopId(e.target.value)}
-                    className="mt-1.5 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-sm font-bold outline-none cursor-pointer focus:ring-2 focus:ring-[#9B1C1C]/30 focus:border-[#9B1C1C]"
-                  >
-                    {shops.map((s) => (
-                      <option key={s.id} value={s.id} disabled={s.id === transferCylinder.shopId}>
-                        {s.name} {s.id === mainBranchObj.id ? '(Main Central Depot)' : ''}
-                      </option>
+            <div>
+              <label className={labelClass}>Branch</label>
+              <select required value={openingBranch} onChange={(e) => setOpeningBranch(e.target.value)} className={`${inputClass} cursor-pointer`}>
+                {shops.map((shop) => (
+                  <option key={shop.id} value={shop.id}>{shop.name}</option>
+                ))}
+              </select>
+            </div>
+
+            {openingRows.map((row, index) => (
+              <div key={index} className="grid grid-cols-12 gap-2 items-end">
+                <div className="col-span-4">
+                  <label className={labelClass}>Cylinder</label>
+                  <select required value={row.cylinder_size_id}
+                    onChange={(e) => updateOpeningRow(index, 'cylinder_size_id', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                    {activeSizes.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
                     ))}
                   </select>
                 </div>
-
-                <div className="pt-4 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setTransferCylinder(null)}
-                    className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn-primary">
-                    Confirm Branch Transfer
+                <div className="col-span-2">
+                  <label className={labelClass}>Reg.</label>
+                  <select value={row.regulator_number}
+                    onChange={(e) => updateOpeningRow(index, 'regulator_number', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                    <option value={20}>20</option>
+                    <option value={22}>22</option>
+                  </select>
+                </div>
+                <div className="col-span-2">
+                  <label className={labelClass}>Filled</label>
+                  <input type="number" min="0" required value={row.filled_quantity}
+                    onChange={(e) => updateOpeningRow(index, 'filled_quantity', e.target.value)} className={inputClass} />
+                </div>
+                <div className="col-span-2">
+                  <label className={labelClass}>Empty</label>
+                  <input type="number" min="0" required value={row.empty_quantity}
+                    onChange={(e) => updateOpeningRow(index, 'empty_quantity', e.target.value)} className={inputClass} />
+                </div>
+                <div className="col-span-2">
+                  <button type="button" disabled={openingRows.length === 1}
+                    onClick={() => setOpeningRows((rows) => rows.filter((_, i) => i !== index))}
+                    className="w-full py-2.5 rounded-xl border border-red-200 dark:border-red-900 text-red-600 text-sm hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                    Remove
                   </button>
                 </div>
-              </form>
-            </motion.div>
-          </div>
-        </AnimatePresence>,
-        document.body
-      )}
-
-      {/* Register / Return Empty Cylinder Modal */}
-      {isRegisterModalOpen && createPortal(
-        <AnimatePresence>
-          <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative my-auto w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
-            >
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
-                <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                  <FaGasPump className="text-[#9B1C1C] dark:text-red-400" />
-                  <span>Log Empty Return / Register Empty Unit</span>
-                </h3>
-                <button
-                  onClick={() => setIsRegisterModalOpen(false)}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  <FaTimes />
-                </button>
               </div>
+            ))}
 
-              <form onSubmit={handleRegisterEmptySubmit} className="space-y-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">
-                    Cylinder Registration / Serial Number
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. REG-LPG-11899"
-                    value={newEmptyCylinder.serialNo}
-                    onChange={(e) => setNewEmptyCylinder({ ...newEmptyCylinder, serialNo: e.target.value })}
-                    className="mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#9B1C1C]/30 focus:border-[#9B1C1C] font-mono uppercase"
-                  />
-                </div>
+            <button type="button"
+              onClick={() => setOpeningRows((rows) => [...rows, { ...emptyOpeningRow, cylinder_size_id: activeSizes[0]?.id || '' }])}
+              className="text-sm font-bold text-[#9B1C1C] dark:text-red-400 hover:underline cursor-pointer">
+              + Add another row
+            </button>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Capacity & Weight</label>
-                    <select
-                      value={newEmptyCylinder.type}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        let weight = 11.8;
-                        let tare = 13.5;
-                        if (val.includes('15')) { weight = 15.0; tare = 16.5; }
-                        if (val.includes('45.4')) { weight = 45.4; tare = 42.0; }
-                        setNewEmptyCylinder({ ...newEmptyCylinder, type: val, weightKg: weight, tareWeightKg: tare });
-                      }}
-                      className="mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2.5 text-sm outline-none cursor-pointer focus:ring-2 focus:ring-[#9B1C1C]/30 focus:border-[#9B1C1C]"
-                    >
-                      <option value="Domestic 11.8 kg">Domestic 11.8 kg</option>
-                      <option value="Commercial 15.0 kg">Commercial 15.0 kg</option>
-                      <option value="Commercial 45.4 kg">Commercial 45.4 kg</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Receiving Branch</label>
-                    <select
-                      value={newEmptyCylinder.shopId}
-                      onChange={(e) => setNewEmptyCylinder({ ...newEmptyCylinder, shopId: e.target.value })}
-                      className="mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2.5 text-sm outline-none cursor-pointer focus:ring-2 focus:ring-[#9B1C1C]/30 focus:border-[#9B1C1C]"
-                    >
-                      {shops.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} {s.id === mainBranchObj.id ? '(Main Branch)' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Empty Tare Weight (KG)</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={newEmptyCylinder.tareWeightKg}
-                      onChange={(e) => setNewEmptyCylinder({ ...newEmptyCylinder, tareWeightKg: e.target.value })}
-                      className="mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#9B1C1C]/30 focus:border-[#9B1C1C]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Return Date</label>
-                    <input
-                      type="date"
-                      value={newEmptyCylinder.returnDate}
-                      onChange={(e) => setNewEmptyCylinder({ ...newEmptyCylinder, returnDate: e.target.value })}
-                      className="mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#9B1C1C]/30 focus:border-[#9B1C1C]"
-                    />
-                  </div>
-                </div>
-
-                <div className="pt-4 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setIsRegisterModalOpen(false)}
-                    className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn-primary">
-                    Save Empty Cylinder
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        </AnimatePresence>,
-        document.body
+            <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onClick={() => setOpeningModalOpen(false)}
+                className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="btn-primary cursor-pointer disabled:opacity-60">
+                {saving ? 'Saving...' : 'Save Opening Stock'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );

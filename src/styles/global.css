@@ -351,23 +351,15 @@ input[type="number"] {
   border: 1px solid rgba(14, 165, 233, 0.5) !important;
 }
 
-/* ========== UNIFIED BUTTON ANIMATED COLOR FILL & HOVER SYSTEM ========== */
+/* ========== BUTTONS (simple, no animation) ========== */
+/* No transition, movement or animated layers on any button */
 button, .btn-primary, [role="button"] {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
+  transition: none !important;
+  transform: none !important;
   user-select: none;
 }
 
-/* Ensure button children stay above animated fill layer */
-button > *, .btn-primary > *, [role="button"] > * {
-  position: relative;
-  z-index: 2;
-  transition: color 0.3s ease;
-}
-
-/* Primary Button Base Styles */
+/* Primary Button */
 .btn-primary {
   background-color: #9B1C1C;
   color: #ffffff;
@@ -377,83 +369,27 @@ button > *, .btn-primary > *, [role="button"] > * {
   font-size: 14px;
   border: none;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(155, 28, 28, 0.35);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
-/* Animated Red Color Fill Layer (Left to Right Sweep for ALL buttons) */
-button::before, .btn-primary::before, [role="button"]::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(135deg, #7F1515 0%, #DC3B3B 50%, #9B1C1C 100%);
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  z-index: -1;
-  border-radius: inherit;
+/* Hover: only a slightly darker red */
+.btn-primary:hover {
+  background-color: #7F1515;
 }
 
-/* Glass Sheen Overlay for ALL buttons */
-button::after, .btn-primary::after, [role="button"]::after {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: -80%;
-  width: 50%;
-  height: 200%;
-  background: linear-gradient(
-    60deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.35) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  transform: rotate(25deg);
-  transition: all 0.65s cubic-bezier(0.4, 0, 0.2, 1);
-  pointer-events: none;
-  z-index: 10;
-}
-
-/* Hover State for ALL Buttons */
-button:hover, .btn-primary:hover, [role="button"]:hover {
-  color: #ffffff !important;
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 8px 22px rgba(127, 21, 21, 0.45);
-}
-
-button:hover::before, .btn-primary:hover::before, [role="button"]:hover::before {
-  transform: scaleX(1);
-}
-
-button:hover::after, .btn-primary:hover::after, [role="button"]:hover::after {
-  left: 150%;
-}
-
-/* Ensure text & icons become bright white when red fill animates on hover */
-button:hover *, .btn-primary:hover *, [role="button"]:hover * {
-  color: #ffffff !important;
-}
-
-/* Active Click Press Feedback for ALL Buttons */
-button:active, .btn-primary:active, [role="button"]:active {
-  transform: translateY(0px) scale(0.97);
-  box-shadow: 0 2px 8px rgba(155, 28, 28, 0.3);
+.btn-primary:disabled {
+  cursor: not-allowed;
 }
 
 .dark .btn-primary {
   background-color: #9B1C1C !important;
   color: #ffffff !important;
-  box-shadow: 0 4px 20px rgba(155, 28, 28, 0.5) !important;
 }
 
-.dark button:hover, .dark .btn-primary:hover {
-  color: #ffffff !important;
-  box-shadow: 0 8px 25px rgba(220, 59, 59, 0.5) !important;
+.dark .btn-primary:hover {
+  background-color: #7F1515 !important;
 }
 
 /* ========== GLOBAL DARK BG OVERRIDES FOR MODALS & CONTAINERS ========== */

@@ -1,69 +1,87 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import { shopAPI } from './shopAPI';
 
-const defaultShops = [
-  { id: 'SHOP-001', name: 'Main Central Depot', location: 'Industrial Area, Plant #1', manager: 'Hamza Khan', phone: '+92 300 1111111', totalCylinders: 250, inStock: 180, dispatched: 40, refillPending: 30, status: 'Active', monthlyRevenue: 1450000 },
-  { id: 'SHOP-002', name: 'Gulberg Branch Outlet', location: 'Main Market, Gulberg III', manager: 'Tariq Mahmood', phone: '+92 300 2222222', totalCylinders: 120, inStock: 80, dispatched: 25, refillPending: 15, status: 'Active', monthlyRevenue: 780000 },
-  { id: 'SHOP-003', name: 'Johar Town Outlet', location: 'G1 Market, Johar Town', manager: 'Usman Ali', phone: '+92 300 3333333', totalCylinders: 95, inStock: 60, dispatched: 20, refillPending: 15, status: 'Active', monthlyRevenue: 620000 }
-];
-
-const loadSavedShops = () => {
+// Load branches + stock, and add stock totals to each branch
+export const fetchShops = createAsyncThunk('shops/fetchAll', async (_, { rejectWithValue }) => {
   try {
-    const saved = localStorage.getItem('lpg_erp_shops_data');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed && parsed.length > 0) return parsed;
-    }
-  } catch (e) {
-    console.error('Failed to load shops from localStorage', e);
-  }
-  return defaultShops;
-};
+    const [branchRes, stockRes] = await Promise.all([shopAPI.getAll(), shopAPI.getStock()]);
+    const stocks = stockRes.data.stocks;
 
-const saveShopsToStorage = (shops) => {
+    return branchRes.data.map((branch) => {
+      const rows = stocks.filter((s) => s.branch_id === branch.id);
+      const filled = rows.reduce((sum, s) => sum + s.filled_quantity, 0);
+      const empty = rows.reduce((sum, s) => sum + s.empty_quantity, 0);
+      return { ...branch, filled, empty, totalCylinders: filled + empty };
+    });
+  } catch (error) {
+    return rejectWithValue(error.response?.data);
+  }
+});
+
+export const createShop = createAsyncThunk('shops/create', async (data, { rejectWithValue }) => {
   try {
-    localStorage.setItem('lpg_erp_shops_data', JSON.stringify(shops));
-  } catch (e) {
-    console.error('Failed to save shops to localStorage', e);
+    const res = await shopAPI.create(data);
+    return res.data;
+  } catch (error) {
+    return rejectWithValue(error.response?.data);
   }
-};
+});
 
-const initialState = {
-  shops: loadSavedShops(),
-  loading: false,
-  error: null,
-};
+export const updateShop = createAsyncThunk('shops/update', async ({ id, data }, { rejectWithValue }) => {
+  try {
+    const res = await shopAPI.update(id, data);
+    return res.data;
+  } catch (error) {
+    return rejectWithValue(error.response?.data);
+  }
+});
+
+export const deleteShop = createAsyncThunk('shops/delete', async (id, { rejectWithValue }) => {
+  try {
+    await shopAPI.delete(id);
+    return id;
+  } catch (error) {
+    return rejectWithValue(error.response?.data);
+  }
+});
 
 const shopSlice = createSlice({
   name: 'shops',
-  initialState,
-  reducers: {
-    setShops: (state, action) => {
-      state.shops = action.payload;
-      saveShopsToStorage(state.shops);
-    },
-    addShop: (state, action) => {
-      state.shops.unshift(action.payload);
-      saveShopsToStorage(state.shops);
-    },
-    updateShop: (state, action) => {
-      const index = state.shops.findIndex(shop => shop.id === action.payload.id);
-      if (index !== -1) {
-        state.shops[index] = { ...state.shops[index], ...action.payload };
-        saveShopsToStorage(state.shops);
-      }
-    },
-    deleteShop: (state, action) => {
-      state.shops = state.shops.filter(shop => shop.id !== action.payload);
-      saveShopsToStorage(state.shops);
-    },
-    setLoading: (state, action) => {
-      state.loading = action.payload;
-    },
-    setError: (state, action) => {
-      state.error = action.payload;
-    },
+  initialState: {
+    shops: [],
+    loading: true,
+    error: null,
+  },
+  reducers: {},
+  extraReducers: (builder) => {
+    builder
+      .addCase(fetchShops.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchShops.fulfilled, (state, action) => {
+        state.loading = false;
+        state.shops = action.payload;
+      })
+      .addCase(fetchShops.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(createShop.fulfilled, (state, action) => {
+        // New branch has no stock yet
+        state.shops.push({ ...action.payload, filled: 0, empty: 0, totalCylinders: 0 });
+      })
+      .addCase(updateShop.fulfilled, (state, action) => {
+        const index = state.shops.findIndex((s) => s.id === action.payload.id);
+        if (index !== -1) {
+          // Keep the stock numbers, replace the branch fields
+          state.shops[index] = { ...state.shops[index], ...action.payload };
+        }
+      })
+      .addCase(deleteShop.fulfilled, (state, action) => {
+        state.shops = state.shops.filter((s) => s.id !== action.payload);
+      });
   },
 });
 
-export const { setShops, addShop, updateShop, deleteShop, setLoading, setError } = shopSlice.actions;
-export default shopSlice.reducer;
+export default shopSlice.reducer;

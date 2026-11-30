@@ -5,12 +5,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useTheme } from '../../context/ThemeContext';
 import { getCurrentUser, logoutUser } from '../../utils/authHelper';
 import PURCHASE_CATEGORIES from '../../config/purchaseCategories';
+import SALES_CATEGORIES from '../../config/salesCategories';
 import toast from 'react-hot-toast';
 
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/expense': 'Expense',
-  '/sales': 'Sales & Billing',
+  '/suppliers': 'Suppliers',
   '/committee-collection': 'Committee Collection',
   '/shops': 'Shops & Outlets',
   '/customers': 'Customers',
@@ -22,6 +23,8 @@ const PAGE_TITLES = {
 const pageTitleFor = (pathname) => {
   const purchase = PURCHASE_CATEGORIES.find((c) => pathname.startsWith(c.path));
   if (purchase) return ['Purchase', purchase.label];
+  const sale = SALES_CATEGORIES.find((c) => pathname.startsWith(c.path));
+  if (sale) return ['Sales & Billing', sale.label];
   return [PAGE_TITLES[pathname] || 'Binsuleman LPG ERP'];
 };
 
@@ -35,10 +38,11 @@ const Header = ({ toggleSidebar }) => {
 
   const currentUser = getCurrentUser();
 
-  const handleLogout = () => {
-    logoutUser();
+  // Cancel the token on the server first, then open the login page
+  const handleLogout = async () => {
+    await logoutUser();
     toast.success('Logged out successfully');
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   const [notifications, setNotifications] = useState([

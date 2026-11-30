@@ -2,9 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from '../components/common/Sidebar';
 import Header from '../components/common/Header';
+import { useDispatch } from 'react-redux';
+import { fetchShops } from '../features/shops/shopSlice';
+import { fetchCustomers } from '../features/customers/customerSlice';
 
 const MainLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth >= 1024);
+  
+  const dispatch = useDispatch();
+
+// Load branches once for the whole app (Dashboard, Sales, Inventory... all use them)
+useEffect(() => {
+  dispatch(fetchShops());
+  dispatch(fetchCustomers());
+}, [dispatch]);
 
   useEffect(() => {
     const handleResize = () => {

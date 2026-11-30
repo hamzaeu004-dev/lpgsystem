@@ -5,16 +5,22 @@ import MainLayout from './layouts/MainLayout';
 import Dashboard from './components/pages/Dashboard';
 import Shops from './components/pages/Shops';
 import Purchase from './components/pages/Purchase';
+import CylinderPurchase from './components/pages/CylinderPurchase';
 import { DEFAULT_PURCHASE_PATH } from './config/purchaseCategories';
-import Sales from './components/pages/Sales';
+import CylinderSale from './components/pages/CylinderSale';
+import GasSale from './components/pages/GasSale';
+import CylinderUsage from './components/pages/CylinderUsage';
+import { DEFAULT_SALES_PATH } from './config/salesCategories';
 import Expense from './components/pages/Expense';
 import CommitteeCollection from './components/pages/CommitteeCollection';
 import Customers from './components/pages/Customers';
+import Suppliers from './components/pages/Suppliers';
 import Cylinders from './components/pages/Cylinders';
 import Reports from './components/pages/Reports';
 import Settings from './components/pages/Settings';
 
 import Login from './components/pages/Login';
+import { isLoggedIn } from './utils/authHelper';
 
 function App() {
   return (
@@ -48,18 +54,27 @@ function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
 
-        <Route path="/" element={<MainLayout />}>
+        {/* All app pages need a login; without a token the user is sent to /login */}
+        <Route path="/" element={isLoggedIn() ? <MainLayout /> : <Navigate to="/login" replace />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="shops" element={<Shops />} />
           <Route path="purchase">
             <Route index element={<Navigate to={DEFAULT_PURCHASE_PATH} replace />} />
             <Route path="lpg" element={<Purchase />} />
+            <Route path="cylinders" element={<CylinderPurchase />} />
             <Route path="*" element={<Navigate to={DEFAULT_PURCHASE_PATH} replace />} />
           </Route>
-          <Route path="sales" element={<Sales />} />
+          <Route path="sales">
+            <Route index element={<Navigate to={DEFAULT_SALES_PATH} replace />} />
+            <Route path="cylinder" element={<CylinderSale />} />
+            <Route path="gas" element={<GasSale />} />
+            <Route path="usage" element={<CylinderUsage />} />
+            <Route path="*" element={<Navigate to={DEFAULT_SALES_PATH} replace />} />
+          </Route>
           <Route path="expense" element={<Expense />} />
           <Route path="committee-collection" element={<CommitteeCollection />} />
+          <Route path="suppliers" element={<Suppliers />} />
           <Route path="customers" element={<Customers />} />
           <Route path="cylinders" element={<Cylinders />} />
           <Route path="reports" element={<Reports />} />

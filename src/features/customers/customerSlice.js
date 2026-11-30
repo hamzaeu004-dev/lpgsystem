@@ -1,101 +1,79 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import { customerAPI } from './customerAPI';
 
-const loadSavedCustomers = () => {
+export const fetchCustomers = createAsyncThunk('customers/fetchAll', async (type, { rejectWithValue }) => {
   try {
-    const saved = localStorage.getItem('lpg_erp_customers_data');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return parsed.filter(c => !c.id?.startsWith('CUST-00'));
-    }
-  } catch (e) {
-    console.error('Failed to load customers from localStorage', e);
+    const res = await customerAPI.getAll(type);
+    return res.data; // each customer has a "balance" (amount the customer owes)
+  } catch (error) {
+    return rejectWithValue(error.response?.data);
   }
-  return [];
-};
+});
 
-const saveCustomersToStorage = (customers) => {
+export const createCustomer = createAsyncThunk('customers/create', async (data, { rejectWithValue }) => {
   try {
-    localStorage.setItem('lpg_erp_customers_data', JSON.stringify(customers));
-  } catch (e) {
-    console.error('Failed to save customers to localStorage', e);
+    const res = await customerAPI.create(data);
+    return res.data;
+  } catch (error) {
+    return rejectWithValue(error.response?.data);
   }
-};
+});
 
-const initialState = {
-  customers: loadSavedCustomers(),
-  loading: false,
-  error: null,
-};
+export const updateCustomer = createAsyncThunk('customers/update', async ({ id, data }, { rejectWithValue }) => {
+  try {
+    const res = await customerAPI.update(id, data);
+    return res.data;
+  } catch (error) {
+    return rejectWithValue(error.response?.data);
+  }
+});
+
+export const deleteCustomer = createAsyncThunk('customers/delete', async (id, { rejectWithValue }) => {
+  try {
+    await customerAPI.delete(id);
+    return id;
+  } catch (error) {
+    return rejectWithValue(error.response?.data);
+  }
+});
 
 const customerSlice = createSlice({
   name: 'customers',
-  initialState,
-  reducers: {
-    setCustomers: (state, action) => {
-      state.customers = action.payload;
-      saveCustomersToStorage(state.customers);
-    },
-    addCustomer: (state, action) => {
-      state.customers.unshift(action.payload);
-      saveCustomersToStorage(state.customers);
-    },
-    updateCustomer: (state, action) => {
-      const index = state.customers.findIndex(c => c.id === action.payload.id);
-      if (index !== -1) {
-        state.customers[index] = { ...state.customers[index], ...action.payload };
-        saveCustomersToStorage(state.customers);
-      }
-    },
-    deleteCustomer: (state, action) => {
-      state.customers = state.customers.filter(c => c.id !== action.payload);
-      saveCustomersToStorage(state.customers);
-    },
-    returnCylinder: (state, action) => {
-      const { customerId, cylinderId } = action.payload;
-      const customer = state.customers.find(c => c.id === customerId);
-      if (customer) {
-        customer.assignedCylinders = customer.assignedCylinders.filter(id => id !== cylinderId);
-        customer.activeCylindersCount = Math.max(0, customer.activeCylindersCount - 1);
-        saveCustomersToStorage(state.customers);
-      }
-    },
-    assignCylinder: (state, action) => {
-      const { customerId, cylinderId } = action.payload;
-      const customer = state.customers.find(c => c.id === customerId);
-      if (customer) {
-        if (!customer.assignedCylinders.includes(cylinderId)) {
-          customer.assignedCylinders.push(cylinderId);
-          customer.activeCylindersCount += 1;
-          saveCustomersToStorage(state.customers);
+  initialState: {
+    customers: [],
+    loading: true,
+    error: null,
+  },
+  reducers: {},
+  extraReducers: (builder) => {
+    builder
+      .addCase(fetchCustomers.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchCustomers.fulfilled, (state, action) => {
+        state.loading = false;
+        state.customers = action.payload;
+      })
+      .addCase(fetchCustomers.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(createCustomer.fulfilled, (state, action) => {
+        // A new customer owes nothing yet
+        state.customers.unshift({ ...action.payload, balance: 0 });
+      })
+      .addCase(updateCustomer.fulfilled, (state, action) => {
+        const index = state.customers.findIndex((c) => c.id === action.payload.id);
+        if (index !== -1) {
+          // Keep the balance, replace the customer fields
+          state.customers[index] = { ...state.customers[index], ...action.payload };
         }
-      }
-    },
-    updateCustomerBalance: (state, action) => {
-      const { customerId, amountToAdd } = action.payload;
-      const customer = state.customers.find(c => c.id === customerId);
-      if (customer) {
-        customer.balance = (customer.balance || 0) + Number(amountToAdd);
-        saveCustomersToStorage(state.customers);
-      }
-    },
-    setLoading: (state, action) => {
-      state.loading = action.payload;
-    },
-    setError: (state, action) => {
-      state.error = action.payload;
-    },
+      })
+      .addCase(deleteCustomer.fulfilled, (state, action) => {
+        state.customers = state.customers.filter((c) => c.id !== action.payload);
+      });
   },
 });
 
-export const { 
-  setCustomers, 
-  addCustomer, 
-  updateCustomer, 
-  deleteCustomer, 
-  returnCylinder,
-  assignCylinder,
-  updateCustomerBalance,
-  setLoading, 
-  setError 
-} = customerSlice.actions;
-export default customerSlice.reducer;
+export default customerSlice.reducer;

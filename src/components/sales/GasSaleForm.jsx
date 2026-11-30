@@ -1,0 +1,321 @@
+import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useSelector } from 'react-redux';
+import { motion, AnimatePresence } from 'framer-motion';
+import { FaTimes } from 'react-icons/fa';
+import toast from 'react-hot-toast';
+import { format } from 'date-fns';
+import { gasSaleAPI } from '../../features/gasSales/gasSaleAPI';
+import { formatCurrency } from '../../utils/helpers';
+import { PAYMENT_METHODS } from '../../utils/constants';
+
+const inputClass =
+  'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
+const labelClass = 'text-xs font-bold text-slate-700 dark:text-slate-300 uppercase';
+
+const customerModes = [
+  { key: 'walk_in', label: 'Walk-in (pays now)' },
+  { key: 'registered', label: 'Registered customer' },
+  { key: 'new', label: 'New customer' },
+];
+
+/**
+ * Add / edit a loose gas sale (by kg).
+ * Customer modes:
+ *  - walk_in: no name, must pay the full amount now (backend sets paid = total)
+ *  - registered: pick a customer, can pay part and leave the rest as udhaar
+ *  - new: register the walk-in right here (name + phone), then udhaar is allowed
+ * When editing, the customer cannot be changed (backend does not allow it).
+ */
+const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
+  const isEdit = Boolean(gasSale);
+  const { shops } = useSelector((state) => state.shops);
+  const { customers } = useSelector((state) => state.customers);
+
+  const [saving, setSaving] = useState(false);
+  const [mode, setMode] = useState(isEdit ? (gasSale.customer_id ? 'registered' : 'walk_in') : 'walk_in');
+  const [form, setForm] = useState(() =>
+    isEdit
+      ? {
+          branch_id: gasSale.branch_id,
+          customer_id: gasSale.customer_id || '',
+          sale_date: gasSale.sale_date,
+          quantity_kg: Number(gasSale.quantity_kg),
+          rate: Number(gasSale.rate),
+          description: gasSale.description || '',
+          paid_amount: Number(gasSale.paid_amount) || '',
+          payment_method: gasSale.payment_method || 'cash',
+          reference_no: gasSale.reference_no || '',
+        }
+      : {
+          branch_id: shops.find((s) => s.status)?.id || '',
+          customer_id: '',
+          sale_date: format(new Date(), 'yyyy-MM-dd'),
+          quantity_kg: '',
+          rate: '',
+          description: '',
+          paid_amount: '',
+          payment_method: 'cash',
+          reference_no: '',
+        }
+  );
+  const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', type: 'domestic', address: '' });
+
+  const customerOptions = useMemo(
+    () => [...customers].filter((c) => c.status || c.id === form.customer_id).sort((a, b) => a.name.localeCompare(b.name)),
+    [customers, form.customer_id]
+  );
+  const selectedCustomer = customers.find((c) => c.id === Number(form.customer_id));
+
+  const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+
+  const isWalkIn = mode === 'walk_in';
+  const total = Math.round((Number(form.quantity_kg) || 0) * (Number(form.rate) || 0) * 100) / 100;
+  // Walk-in always pays the full amount
+  const paid = isWalkIn ? total : Number(form.paid_amount) || 0;
+
+  // Customer khata preview (the backend does the real check).
+  // "before" = customer's udhaar without this sale. When editing, the customer's current balance
+  // already includes this sale's old unpaid part, so take it out first.
+  // It can be negative: e.g. this bill was already paid later from the khata.
+  const oldUnpaid = isEdit ? Number(gasSale.total_amount) - Number(gasSale.paid_amount) : 0;
+  const before = mode === 'registered' && selectedCustomer ? Number(selectedCustomer.balance || 0) - oldUnpaid : 0;
+  const udhaarAfter = Math.round((before + total - paid) * 100) / 100;
+  // Paying more than this would make the khata go below zero (advance is not allowed)
+  const maxPaid = Math.max(0, Math.min(total, Math.round((before + total) * 100) / 100));
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (paid > total) {
+      toast.error('Paid amount cannot be more than the bill.');
+      return;
+    }
+    if (!isWalkIn && paid > maxPaid) {
+      toast.error(`Customer khata allows at most ${formatCurrency(maxPaid)} now. This bill is already paid from the khata.`);
+      return;
+    }
+
+    const data = {
+      sale_date: form.sale_date,
+      quantity_kg: Number(form.quantity_kg),
+      rate: Number(form.rate),
+      description: form.description || null,
+      reference_no: form.reference_no || null,
+    };
+    if (!isWalkIn) data.paid_amount = paid;
+    // Walk-in: method always needed. Customer: only when something is paid now.
+    if (isWalkIn || paid > 0) data.payment_method = form.payment_method;
+
+    if (!isEdit) {
+      data.branch_id = Number(form.branch_id);
+      if (mode === 'registered') data.customer_id = Number(form.customer_id);
+      if (mode === 'new') {
+        data.new_customer = {
+          name: newCustomer.name.trim(),
+          phone: newCustomer.phone.trim(),
+          type: newCustomer.type,
+          address: newCustomer.address || null,
+        };
+      }
+    }
+
+    setSaving(true);
+    try {
+      if (isEdit) {
+        await gasSaleAPI.update(gasSale.id, data);
+        toast.success('Gas sale updated.');
+      } else {
+        const res = await gasSaleAPI.create(data);
+        toast.success(`Gas sale ${res.data.gas_sale.invoice_number} saved.`);
+      }
+      onSaved();
+    } catch {
+      // e.g. "phone number is already registered" — shown by interceptor
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return createPortal(
+    <AnimatePresence>
+      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95, y: 20 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.95, y: 20 }}
+          className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
+            <div>
+              <h3 className="text-xl font-bold">{isEdit ? `Edit Gas Sale ${gasSale.invoice_number}` : 'New Gas Sale'}</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Customer brings own cylinder; gas is filled by kg</p>
+            </div>
+            <button onClick={onClose} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+              <FaTimes />
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Customer mode */}
+            <div className="flex flex-wrap gap-2">
+              {customerModes.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  disabled={isEdit && m.key !== mode}
+                  onClick={() => setMode(m.key)}
+                  className={`px-4 py-2 rounded-xl text-sm font-bold border cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${mode === m.key
+                      ? 'bg-[#9B1C1C] text-white border-[#9B1C1C]'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {mode === 'registered' && (
+              <div>
+                <label className={labelClass}>Customer</label>
+                <select required disabled={isEdit} value={form.customer_id} onChange={(e) => setField('customer_id', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                  <option value="">Select customer</option>
+                  {customerOptions.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name} · {c.phone}</option>
+                  ))}
+                </select>
+                {selectedCustomer && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Current udhaar:{' '}
+                    <strong className={Number(selectedCustomer.balance) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                      {formatCurrency(Number(selectedCustomer.balance || 0))}
+                    </strong>
+                  </p>
+                )}
+              </div>
+            )}
+
+            {mode === 'new' && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+                <div>
+                  <label className={labelClass}>Name</label>
+                  <input type="text" required value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} className={inputClass} />
+                </div>
+                <div>
+                  <label className={labelClass}>Phone</label>
+                  <input type="text" required placeholder="03001234567" value={newCustomer.phone} onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })} className={inputClass} />
+                </div>
+                <div>
+                  <label className={labelClass}>Type</label>
+                  <select value={newCustomer.type} onChange={(e) => setNewCustomer({ ...newCustomer, type: e.target.value })} className={`${inputClass} cursor-pointer`}>
+                    <option value="domestic">Domestic</option>
+                    <option value="commercial">Commercial</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Address</label>
+                  <input type="text" placeholder="Optional" value={newCustomer.address} onChange={(e) => setNewCustomer({ ...newCustomer, address: e.target.value })} className={inputClass} />
+                </div>
+              </div>
+            )}
+
+            {/* Sale fields */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div>
+                <label className={labelClass}>Branch</label>
+                <select required disabled={isEdit} value={form.branch_id} onChange={(e) => setField('branch_id', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                  <option value="">Select</option>
+                  {shops.filter((s) => s.status || s.id === form.branch_id).map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Date</label>
+                <input type="date" required value={form.sale_date} onChange={(e) => setField('sale_date', e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Gas (kg)</label>
+                <input type="number" required min="0.01" step="0.01" placeholder="e.g. 5" value={form.quantity_kg}
+                  onChange={(e) => setField('quantity_kg', e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Rate per kg</label>
+                <input type="number" required min="0.01" step="0.01" placeholder="e.g. 320" value={form.rate}
+                  onChange={(e) => setField('rate', e.target.value)} className={inputClass} />
+              </div>
+              <div className="col-span-2 md:col-span-4">
+                <label className={labelClass}>Note</label>
+                <input type="text" placeholder="Optional" value={form.description} onChange={(e) => setField('description', e.target.value)} className={inputClass} />
+              </div>
+            </div>
+
+            <div className="text-right text-lg">
+              Total: <strong className="text-[#9B1C1C] dark:text-red-400">{formatCurrency(total)}</strong>
+            </div>
+
+            {/* Payment */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
+              <div>
+                <label className={labelClass}>Paid now</label>
+                {isWalkIn ? (
+                  <p className="mt-1 py-2 text-sm font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(total)} (full)</p>
+                ) : (
+                  <div className="flex gap-1">
+                    <input type="number" min="0" step="0.01" placeholder="0" value={form.paid_amount}
+                      onChange={(e) => setField('paid_amount', e.target.value)} className={inputClass} />
+                    <button type="button" onClick={() => setField('paid_amount', maxPaid)}
+                      className="mt-1 px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+                      title="Pay the most allowed">
+                      Full
+                    </button>
+                  </div>
+                )}
+                {!isWalkIn && maxPaid < total && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">Max: {formatCurrency(maxPaid)} (rest already paid from khata)</p>
+                )}
+              </div>
+              <div>
+                <label className={labelClass}>Method</label>
+                <select disabled={!isWalkIn && paid <= 0} value={form.payment_method} onChange={(e) => setField('payment_method', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                  {PAYMENT_METHODS.map((m) => (
+                    <option key={m.value} value={m.value}>{m.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Reference</label>
+                <input type="text" disabled={!isWalkIn && paid <= 0} placeholder="Optional" value={form.reference_no}
+                  onChange={(e) => setField('reference_no', e.target.value)} className={inputClass} />
+              </div>
+              <div className="text-sm text-right pb-2">
+                {isWalkIn ? (
+                  <span className="text-slate-500">No udhaar for walk-in</span>
+                ) : (
+                  <>
+                    Customer udhaar after save:{' '}
+                    <strong className={udhaarAfter > 0 ? 'text-rose-600 dark:text-rose-400' : udhaarAfter < 0 ? 'text-red-600' : 'text-emerald-600 dark:text-emerald-400'}>
+                      {formatCurrency(udhaarAfter)}
+                    </strong>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onClick={onClose}
+                className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="btn-primary cursor-pointer disabled:opacity-60">
+                {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Save Sale'}
+              </button>
+            </div>
+          </form>
+        </motion.div>
+      </div>
+    </AnimatePresence>,
+    document.body
+  );
+};
+
+export default GasSaleForm;

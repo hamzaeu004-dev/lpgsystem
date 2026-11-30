@@ -1,104 +1,43 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import { expenseAPI } from './expenseAPI';
 
-const defaultCategories = [
-  'Transport & Fuel',
-  'Staff Salary & Wages',
-  'Utilities & Bills',
-  'Tea & Refreshments',
-  'Maintenance & Repair',
-  'Shop & Depot Rent',
-  'Government & License Fees',
-  'Miscellaneous',
-];
-
-const initialExpenses = [];
-
-// Helper to load from localStorage
-const loadSavedData = () => {
+// Only the list lives in Redux. Create / update / delete call expenseAPI directly and then reload.
+export const fetchExpenses = createAsyncThunk('expenses/fetchAll', async (params, { rejectWithValue }) => {
   try {
-    const saved = localStorage.getItem('lpg_erp_expenses_data');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      const cleanedExpenses = (parsed.expenses || []).filter(
-        (e) => !e.id?.startsWith('EXP-2026-00')
-      );
-      return {
-        expenses: cleanedExpenses,
-        categories: parsed.categories || defaultCategories,
-      };
-    }
-  } catch (e) {
-    console.error('Failed to load expense data from localStorage', e);
+    const res = await expenseAPI.getAll(params);
+    return res.data; // { expenses: [...], summary: {...}, categories: [...] }
+  } catch (error) {
+    return rejectWithValue(error.response?.data);
   }
-  return {
-    expenses: initialExpenses,
-    categories: defaultCategories,
-  };
-};
-
-const savedState = loadSavedData();
-
-const initialState = {
-  expenses: savedState.expenses,
-  categories: savedState.categories,
-  loading: false,
-  error: null,
-};
-
-// Helper to save to localStorage
-const saveStateToStorage = (state) => {
-  try {
-    localStorage.setItem(
-      'lpg_erp_expenses_data',
-      JSON.stringify({
-        expenses: state.expenses,
-        categories: state.categories,
-      })
-    );
-  } catch (e) {
-    console.error('Failed to save expense data to localStorage', e);
-  }
-};
+});
 
 const expenseSlice = createSlice({
   name: 'expenses',
-  initialState,
-  reducers: {
-    setExpenses: (state, action) => {
-      state.expenses = action.payload;
-      saveStateToStorage(state);
-    },
-    addExpense: (state, action) => {
-      state.expenses.unshift(action.payload);
-      saveStateToStorage(state);
-    },
-    updateExpense: (state, action) => {
-      const index = state.expenses.findIndex((e) => e.id === action.payload.id);
-      if (index !== -1) {
-        state.expenses[index] = { ...state.expenses[index], ...action.payload };
-        saveStateToStorage(state);
-      }
-    },
-    deleteExpense: (state, action) => {
-      state.expenses = state.expenses.filter((e) => e.id !== action.payload);
-      saveStateToStorage(state);
-    },
-    addCategory: (state, action) => {
-      const newCat = action.payload.trim();
-      if (newCat && !state.categories.includes(newCat)) {
-        state.categories.push(newCat);
-        saveStateToStorage(state);
-      }
-    },
+  initialState: {
+    expenses: [],
+    summary: null,
+    categories: [], // categories already used in the database
+    loading: true,
+    error: null,
+  },
+  reducers: {},
+  extraReducers: (builder) => {
+    builder
+      .addCase(fetchExpenses.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchExpenses.fulfilled, (state, action) => {
+        state.loading = false;
+        state.expenses = action.payload.expenses;
+        state.summary = action.payload.summary;
+        state.categories = action.payload.categories;
+      })
+      .addCase(fetchExpenses.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      });
   },
 });
-
-export const {
-  setExpenses,
-  addExpense,
-  updateExpense,
-  deleteExpense,
-  addCategory,
-} = expenseSlice.actions;
 
 export default expenseSlice.reducer;

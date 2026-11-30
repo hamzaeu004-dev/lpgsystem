@@ -1,191 +1,84 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import {
-  FaFire,
-  FaUser,
-  FaLock,
-  FaEye,
-  FaEyeSlash,
-  FaSignInAlt,
-  FaShieldAlt,
-  FaStore,
-  FaUserCog
-} from 'react-icons/fa';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { FaFire, FaEnvelope, FaLock, FaEye, FaEyeSlash, FaSignInAlt } from 'react-icons/fa';
 import toast from 'react-hot-toast';
-import { authenticateUser, getUsers } from '../../utils/authHelper';
+import { loginUser, isLoggedIn } from '../../utils/authHelper';
 
-const Login = ({ onLoginSuccess }) => {
+const inputClass =
+  'w-full pl-10 pr-4 py-3 bg-slate-900/90 border border-slate-700/80 rounded-xl text-sm font-semibold text-white placeholder-slate-500 outline-none focus:ring-2 focus:ring-[#9B1C1C]/40 focus:border-[#9B1C1C]';
+
+/**
+ * Login with the admin email + password (checked by the backend).
+ * The first admin is created on the server with: php artisan app:create-admin
+ */
+const Login = () => {
   const navigate = useNavigate();
-
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  const usersList = getUsers();
+  // Already logged in: go straight to the app
+  if (isLoggedIn()) return <Navigate to="/dashboard" replace />;
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (!username.trim() || !password) {
-      toast.error('Please enter both Username and Password!');
-      return;
-    }
-
     setIsLoading(true);
-
-    setTimeout(() => {
-      try {
-        const loggedUser = authenticateUser(username, password);
-        toast.success(`Welcome back, ${loggedUser.name}! (${loggedUser.role})`);
-        
-        if (onLoginSuccess) {
-          onLoginSuccess(loggedUser);
-        }
-        
-        navigate('/dashboard');
-      } catch (err) {
-        toast.error(err.message || 'Login failed. Please check credentials.');
-      } finally {
-        setIsLoading(false);
-      }
-    }, 400);
-  };
-
-  // Quick Demo Login Button Handler
-  const handleQuickDemoLogin = (demoUser) => {
-    setUsername(demoUser.username);
-    setPassword(demoUser.password);
-    
     try {
-      const loggedUser = authenticateUser(demoUser.username, demoUser.password);
-      toast.success(`Logged in as ${loggedUser.name} (${loggedUser.role})`);
-      
-      if (onLoginSuccess) {
-        onLoginSuccess(loggedUser);
-      }
-      
-      navigate('/dashboard');
-    } catch (err) {
-      toast.error(err.message);
+      const user = await loginUser(email, password);
+      toast.success(`Welcome, ${user.name}!`);
+      navigate('/dashboard', { replace: true });
+    } catch {
+      // "Wrong email or password." is shown by the axios interceptor
+    } finally {
+      setIsLoading(false);
     }
   };
 
   return (
-    <div className="app-frame min-h-screen w-full flex items-center justify-center text-white relative overflow-hidden p-4 select-none">
-      {/* Dynamic Background Ambient Light Orbs */}
-      <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-[#9B1C1C]/30 rounded-full blur-3xl pointer-events-none animate-pulse"></div>
-      <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] bg-[#DC3B3B]/15 rounded-full blur-3xl pointer-events-none"></div>
-
-      <motion.div
-        initial={{ opacity: 0, y: 20, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.45, ease: 'easeOut' }}
-        className="w-full max-w-md bg-[#111827]/90 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl relative z-10 space-y-6"
-      >
-        {/* Brand Header */}
+    <div className="app-frame min-h-screen w-full flex items-center justify-center text-white p-4">
+      <div className="w-full max-w-md bg-[#111827]/95 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+        {/* Brand */}
         <div className="text-center space-y-2">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#9B1C1C] text-white flex items-center justify-center text-2xl shadow-lg shadow-[#9B1C1C]/40 border border-red-800/50">
-            <FaFire className="animate-pulse text-rose-300" />
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#9B1C1C] text-white flex items-center justify-center text-2xl border border-red-800/50">
+            <FaFire className="text-rose-300" />
           </div>
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white uppercase">
-            Binsuleman Enterprise
-          </h1>
-          <p className="text-xs font-bold text-rose-400/90 uppercase tracking-widest">
-            LPG ERP Logistics & Billing System
-          </p>
+          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white uppercase">Binsuleman Enterprise</h1>
+          <p className="text-xs font-bold text-rose-400/90 uppercase tracking-widest">LPG ERP</p>
         </div>
 
-        {/* Login Form */}
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-300 uppercase mb-1.5">
-              Username or Email
-            </label>
+            <label className="block text-xs font-bold text-slate-300 uppercase mb-1.5">Email</label>
             <div className="relative">
-              <FaUser className="absolute left-3.5 top-3.5 text-slate-400 text-xs" />
-              <input
-                type="text"
-                required
-                placeholder="Enter your username or email"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 bg-slate-900/90 border border-slate-700/80 rounded-xl text-xs font-bold text-white placeholder-slate-500 outline-none focus:ring-2 focus:ring-[#9B1C1C]/40 focus:border-[#9B1C1C]"
-              />
+              <FaEnvelope className="absolute left-3.5 top-3.5 text-slate-400 text-xs" />
+              <input type="email" required autoComplete="username" placeholder="Enter your email"
+                value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-300 uppercase mb-1.5">
-              Password
-            </label>
+            <label className="block text-xs font-bold text-slate-300 uppercase mb-1.5">Password</label>
             <div className="relative">
               <FaLock className="absolute left-3.5 top-3.5 text-slate-400 text-xs" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                placeholder="Enter your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-10 pr-10 py-3 bg-slate-900/90 border border-slate-700/80 rounded-xl text-xs font-bold text-white placeholder-slate-500 outline-none focus:ring-2 focus:ring-[#9B1C1C]/40 focus:border-[#9B1C1C]"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-3.5 text-slate-400 hover:text-white transition-colors"
-              >
+              <input type={showPassword ? 'text' : 'password'} required autoComplete="current-password" placeholder="Enter your password"
+                value={password} onChange={(e) => setPassword(e.target.value)} className={`${inputClass} pr-10`} />
+              <button type="button" onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3.5 top-3.5 text-slate-400 hover:text-white" title={showPassword ? 'Hide password' : 'Show password'}>
                 {showPassword ? <FaEyeSlash size={14} /> : <FaEye size={14} />}
               </button>
             </div>
           </div>
 
-          {/* Super Admin Notice */}
-          <div className="p-3 bg-[#9B1C1C]/15 rounded-xl border border-red-900/40 text-[11px] text-red-200 flex items-start space-x-2">
-            <FaShieldAlt className="text-rose-400 text-sm shrink-0 mt-0.5" />
-            <p className="leading-tight">
-              <strong>Super Admin Control:</strong> Only Super Admin can manage & create logins for branch staff, managers, and cashiers.
-            </p>
-          </div>
-
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="btn-primary w-full py-3.5 rounded-xl text-xs font-black uppercase tracking-wider shadow-lg shadow-[#9B1C1C]/40 flex items-center justify-center gap-2 cursor-pointer transition-all"
-          >
+          <button type="submit" disabled={isLoading}
+            className="btn-primary w-full py-3.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
             <FaSignInAlt className="text-sm" />
-            <span>{isLoading ? 'Authenticating...' : 'Sign In to ERP Dashboard'}</span>
+            <span>{isLoading ? 'Signing in...' : 'Sign In'}</span>
           </button>
         </form>
 
-        {/* Quick Demo Login Preset Buttons */}
-        <div className="pt-3 border-t border-slate-800 space-y-2">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 text-center">
-            Quick Demo Accounts (Click to Test):
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            {usersList.slice(0, 3).map((u) => (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => handleQuickDemoLogin(u)}
-                className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-left text-[10px] transition-all cursor-pointer group"
-              >
-                <div className="flex items-center space-x-1 font-bold text-white group-hover:text-rose-300 truncate">
-                  {u.isSuperAdmin ? <FaUserCog className="text-rose-400 text-[10px]" /> : <FaStore className="text-slate-400 text-[10px]" />}
-                  <span className="truncate">{u.username}</span>
-                </div>
-                <div className="text-[9px] text-slate-400 truncate mt-0.5">{u.role}</div>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="text-center text-[10px] text-slate-500">
-          Software by Binsuleman LPG ERP v2.0 • Secure Authentication
-        </div>
-      </motion.div>
+        <div className="text-center text-[10px] text-slate-500">Binsuleman LPG ERP</div>
+      </div>
     </div>
   );
 };

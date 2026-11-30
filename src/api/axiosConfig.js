@@ -2,7 +2,7 @@ import axios from 'axios';
 import toast from 'react-hot-toast';
 
 const api = axios.create({
-  baseURL: process.env.REACT_APP_API_URL || 'http://localhost:5000/api',
+  baseURL: process.env.REACT_APP_API_URL || '/api',
   timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
@@ -12,7 +12,7 @@ const api = axios.create({
 // Request Interceptor
 api.interceptors.request.use(
   (config) => {
-    // Token agar hai to add karo
+    // Send the login token if there is one
     const token = localStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -24,14 +24,62 @@ api.interceptors.request.use(
   }
 );
 
+// Turn a raw Laravel field name into normal words.
+// "items.0.cylinder_size_id" -> "Row 1 cylinder size", "new_customer.phone" -> "phone"
+const readableField = (text) =>
+  text
+    .replace(/\b[a-z_]+\.(\d+)\.([a-z_]+)/g, (_, index, field) => `row ${Number(index) + 1} ${field}`)
+    .replace(/\bnew_customer\./g, '')
+    .replace(/_id\b/g, '')
+    .replace(/([a-z])_([a-z])/g, '$1 $2');
+
+// Pick a short, normal message to show the user (no field codes or server details)
+const friendlyMessage = (error) => {
+  // No response at all: server is off or internet is down
+  if (!error.response) {
+    return error.code === 'ECONNABORTED'
+      ? 'The server is taking too long. Please try again.'
+      : 'Cannot connect to the server. Please check the connection and try again.';
+  }
+
+  const { status, data } = error.response;
+
+  // Validation error: show only the first problem, e.g. "The phone field is required."
+  if (status === 422) {
+    const firstError = data?.errors && Object.values(data.errors)[0]?.[0];
+    return readableField(firstError || data?.message || 'Please check the form and try again.');
+  }
+
+  if (status === 404) return data?.message && !data.message.includes('route') ? data.message : 'Record not found.';
+  if (status >= 500) return `${data?.message || 'Something went wrong on the server.'} Please try again.`;
+
+  return data?.message || 'Something went wrong. Please try again.';
+};
+
+let redirectingToLogin = false;
+
 // Response Interceptor
 api.interceptors.response.use(
   (response) => {
     return response.data;
   },
   (error) => {
-    const message = error.response?.data?.message || 'Something went wrong!';
-    toast.error(message);
+    const isLoginRequest = error.config?.url === '/login';
+
+    // Token missing or expired: forget it and go to the login page (once, even if many requests fail)
+    if (error.response?.status === 401 && !isLoginRequest) {
+      if (!redirectingToLogin) {
+        redirectingToLogin = true;
+        // Same keys as utils/authHelper.js (not imported here to avoid a circular import)
+        localStorage.removeItem('token');
+        localStorage.removeItem('lpg_erp_user');
+        toast.error('Your session has ended. Please log in again.');
+        window.location.assign('/login');
+      }
+      return Promise.reject(error);
+    }
+
+    toast.error(friendlyMessage(error));
     return Promise.reject(error);
   }
 );

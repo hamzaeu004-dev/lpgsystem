@@ -1,0 +1,283 @@
+import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useSelector } from 'react-redux';
+import { motion, AnimatePresence } from 'framer-motion';
+import { FaTimes, FaPlus, FaTrash } from 'react-icons/fa';
+import toast from 'react-hot-toast';
+import { format } from 'date-fns';
+import { purchaseAPI } from '../../features/purchases/purchaseAPI';
+import { formatCurrency } from '../../utils/helpers';
+import { PAYMENT_METHODS } from '../../utils/constants';
+
+const inputClass =
+  'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-60 disabled:cursor-not-allowed';
+const labelClass = 'text-xs font-bold text-slate-700 dark:text-slate-300 uppercase';
+
+const emptyItem = { cylinder_size_id: '', regulator_number: 20, quantity: 1 };
+
+/**
+ * Add / edit a gas purchase (refill from the plant).
+ * Price = rate per kg x (cylinder weight x quantity). The backend does the final calculation;
+ * the numbers here are only a live preview.
+ * When editing, supplier, branch and invoice number cannot be changed (backend does not allow it).
+ */
+const PurchaseForm = ({ purchase, onClose, onSaved }) => {
+  const isEdit = Boolean(purchase);
+  const { shops } = useSelector((state) => state.shops);
+  const { suppliers } = useSelector((state) => state.suppliers);
+  const { sizes } = useSelector((state) => state.cylinders);
+
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(() =>
+    isEdit
+      ? {
+          supplier_id: purchase.supplier_id,
+          branch_id: purchase.branch_id,
+          invoice_number: purchase.invoice_number,
+          purchase_date: purchase.purchase_date,
+          rate_per_kg: Number(purchase.rate_per_kg),
+          description: purchase.description || '',
+          paid_amount: Number(purchase.paid_amount) || '',
+          payment_method: purchase.payment?.payment_method || 'cash',
+          reference_no: purchase.payment?.reference_no || '',
+        }
+      : {
+          supplier_id: suppliers.find((s) => s.status)?.id || '',
+          branch_id: shops.find((s) => s.status)?.id || '',
+          invoice_number: '',
+          purchase_date: format(new Date(), 'yyyy-MM-dd'),
+          rate_per_kg: '',
+          description: '',
+          paid_amount: '',
+          payment_method: 'cash',
+          reference_no: '',
+        }
+  );
+  const [items, setItems] = useState(() =>
+    isEdit
+      ? purchase.items.map((i) => ({
+          cylinder_size_id: i.cylinder_size_id,
+          regulator_number: i.regulator_number,
+          quantity: i.quantity,
+        }))
+      : [{ ...emptyItem }]
+  );
+
+  // Active sizes, plus any inactive size already used in this purchase (so editing still shows it)
+  const sizeOptions = useMemo(() => {
+    const usedIds = items.map((i) => Number(i.cylinder_size_id));
+    return sizes.filter((s) => s.status || usedIds.includes(s.id));
+  }, [sizes, items]);
+
+  const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const setItem = (index, key, value) =>
+    setItems((list) => list.map((item, i) => (i === index ? { ...item, [key]: value } : item)));
+
+  // Live preview of kg and price for each row
+  const rate = Number(form.rate_per_kg) || 0;
+  const rows = items.map((item) => {
+    const size = sizes.find((s) => s.id === Number(item.cylinder_size_id));
+    const kg = size ? Number(size.weight) * (Number(item.quantity) || 0) : 0;
+    return { kg, price: kg * rate };
+  });
+  const totalKg = rows.reduce((sum, r) => sum + r.kg, 0);
+  const totalAmount = rows.reduce((sum, r) => sum + r.price, 0);
+  const paid = Number(form.paid_amount) || 0;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    // Same size + regulator twice is confusing on the bill; ask the user to add the quantity instead
+    const keys = items.map((i) => `${i.cylinder_size_id}-${i.regulator_number}`);
+    if (new Set(keys).size !== keys.length) {
+      toast.error('Same cylinder size and regulator is added twice. Increase the quantity instead.');
+      return;
+    }
+    if (paid > totalAmount) {
+      toast.error('Paid amount cannot be more than the bill.');
+      return;
+    }
+
+    const data = {
+      purchase_date: form.purchase_date,
+      rate_per_kg: Number(form.rate_per_kg),
+      description: form.description || null,
+      items: items.map((i) => ({
+        cylinder_size_id: Number(i.cylinder_size_id),
+        regulator_number: Number(i.regulator_number),
+        quantity: Number(i.quantity),
+      })),
+      paid_amount: paid,
+      reference_no: form.reference_no || null,
+    };
+    if (paid > 0) data.payment_method = form.payment_method;
+    if (!isEdit) {
+      data.supplier_id = Number(form.supplier_id);
+      data.branch_id = Number(form.branch_id);
+      data.invoice_number = form.invoice_number.trim();
+    }
+
+    setSaving(true);
+    try {
+      if (isEdit) {
+        await purchaseAPI.update(purchase.id, data);
+        toast.success('Purchase updated. Stock and supplier khata adjusted.');
+      } else {
+        await purchaseAPI.create(data);
+        toast.success('Purchase saved. Stock and supplier khata updated.');
+      }
+      onSaved();
+    } catch {
+      // e.g. "not enough empty cylinders" or "invoice already taken" — shown by interceptor
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return createPortal(
+    <AnimatePresence>
+      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95, y: 20 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.95, y: 20 }}
+          className="relative my-auto w-full max-w-3xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
+            <div>
+              <h3 className="text-xl font-bold">{isEdit ? `Edit Purchase ${purchase.invoice_number}` : 'New Gas Purchase'}</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Empty cylinders go to the plant and come back filled</p>
+            </div>
+            <button onClick={onClose} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+              <FaTimes />
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Header fields */}
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+              <div>
+                <label className={labelClass}>Supplier</label>
+                <select required disabled={isEdit} value={form.supplier_id} onChange={(e) => setField('supplier_id', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                  <option value="">Select supplier</option>
+                  {suppliers.filter((s) => s.status || s.id === form.supplier_id).map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Branch (received at)</label>
+                <select required disabled={isEdit} value={form.branch_id} onChange={(e) => setField('branch_id', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                  <option value="">Select branch</option>
+                  {shops.filter((s) => s.status || s.id === form.branch_id).map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Plant Invoice No</label>
+                <input type="text" required disabled={isEdit} placeholder="e.g. PL-003" value={form.invoice_number}
+                  onChange={(e) => setField('invoice_number', e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Date</label>
+                <input type="date" required value={form.purchase_date} onChange={(e) => setField('purchase_date', e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Rate per kg</label>
+                <input type="number" required min="0.01" step="0.01" placeholder="e.g. 300" value={form.rate_per_kg}
+                  onChange={(e) => setField('rate_per_kg', e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Note (optional)</label>
+                <input type="text" value={form.description} onChange={(e) => setField('description', e.target.value)} className={inputClass} />
+              </div>
+            </div>
+
+            {/* Items */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className={labelClass}>Cylinders refilled</span>
+                <button type="button" onClick={() => setItems((list) => [...list, { ...emptyItem }])}
+                  className="flex items-center gap-1 text-xs font-bold text-[#9B1C1C] dark:text-red-400 hover:underline cursor-pointer">
+                  <FaPlus size={10} /> Add row
+                </button>
+              </div>
+              <div className="space-y-2">
+                {items.map((item, index) => (
+                  <div key={index} className="grid grid-cols-12 gap-2 items-center">
+                    <select required value={item.cylinder_size_id} onChange={(e) => setItem(index, 'cylinder_size_id', e.target.value)}
+                      className={`${inputClass} !mt-0 col-span-4 cursor-pointer`}>
+                      <option value="">Cylinder size</option>
+                      {sizeOptions.map((s) => (
+                        <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
+                      ))}
+                    </select>
+                    <select value={item.regulator_number} onChange={(e) => setItem(index, 'regulator_number', e.target.value)}
+                      className={`${inputClass} !mt-0 col-span-2 cursor-pointer`}>
+                      <option value={20}>Reg 20</option>
+                      <option value={22}>Reg 22</option>
+                    </select>
+                    <input type="number" required min="1" value={item.quantity} onChange={(e) => setItem(index, 'quantity', e.target.value)}
+                      className={`${inputClass} !mt-0 col-span-2`} title="Quantity" />
+                    <div className="col-span-3 text-right text-sm">
+                      <div className="font-bold">{formatCurrency(rows[index].price)}</div>
+                      <div className="text-xs text-slate-400">{rows[index].kg.toFixed(2)} kg</div>
+                    </div>
+                    <button type="button" disabled={items.length === 1} onClick={() => setItems((list) => list.filter((_, i) => i !== index))}
+                      title="Remove row"
+                      className="col-span-1 justify-self-center p-2 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
+                      <FaTrash size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 flex justify-end gap-6 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
+                <span>Total Gas: <strong>{totalKg.toFixed(2)} kg</strong></span>
+                <span>Bill: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(totalAmount)}</strong></span>
+              </div>
+            </div>
+
+            {/* Payment at purchase */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
+              <div>
+                <label className={labelClass}>Paid now</label>
+                <input type="number" min="0" step="0.01" placeholder="0" value={form.paid_amount}
+                  onChange={(e) => setField('paid_amount', e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Method</label>
+                <select disabled={paid <= 0} value={form.payment_method} onChange={(e) => setField('payment_method', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                  {PAYMENT_METHODS.map((m) => (
+                    <option key={m.value} value={m.value}>{m.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Reference</label>
+                <input type="text" disabled={paid <= 0} placeholder="Cheque / TRX no" value={form.reference_no}
+                  onChange={(e) => setField('reference_no', e.target.value)} className={inputClass} />
+              </div>
+              <div className="text-sm text-right pb-2">
+                Goes to khata: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(Math.max(totalAmount - paid, 0))}</strong>
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onClick={onClose}
+                className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="btn-primary cursor-pointer disabled:opacity-60">
+                {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Save Purchase'}
+              </button>
+            </div>
+          </form>
+        </motion.div>
+      </div>
+    </AnimatePresence>,
+    document.body
+  );
+};
+
+export default PurchaseForm;
