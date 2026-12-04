@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaGasPump, FaPlus, FaTimes, FaEdit, FaTrash, FaPowerOff, FaBoxes, FaWarehouse } from 'react-icons/fa';
 import toast from 'react-hot-toast';
+import { formatCurrency } from '../../utils/helpers';
 import {
   fetchSizes,
   createSize,
@@ -59,7 +61,7 @@ const Cylinders = () => {
   // Size modal
   const [sizeModalOpen, setSizeModalOpen] = useState(false);
   const [editingSize, setEditingSize] = useState(null);
-  const [sizeForm, setSizeForm] = useState({ name: '', weight: '' });
+  const [sizeForm, setSizeForm] = useState({ name: '', weight: '', empty_value: '', filled_value: '' });
 
   // Opening stock modal
   const [openingModalOpen, setOpeningModalOpen] = useState(false);
@@ -82,28 +84,41 @@ const Cylinders = () => {
   // ---------- Size actions ----------
   const openAddSize = () => {
     setEditingSize(null);
-    setSizeForm({ name: '', weight: '' });
+    setSizeForm({ name: '', weight: '', empty_value: '', filled_value: '' });
     setSizeModalOpen(true);
   };
 
   const openEditSize = (size) => {
     setEditingSize(size);
-    setSizeForm({ name: size.name, weight: size.weight });
+    setSizeForm({
+      name: size.name,
+      weight: size.weight,
+      empty_value: Number(size.empty_value) || '',
+      filled_value: Number(size.filled_value) || '',
+    });
     setSizeModalOpen(true);
   };
+
+  // Empty value fields are sent as 0
+  const sizeData = () => ({
+    ...sizeForm,
+    empty_value: Number(sizeForm.empty_value) || 0,
+    filled_value: Number(sizeForm.filled_value) || 0,
+  });
 
   const handleSizeSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
       if (editingSize) {
-        await dispatch(updateSize({ id: editingSize.id, data: sizeForm })).unwrap();
+        await dispatch(updateSize({ id: editingSize.id, data: sizeData() })).unwrap();
         toast.success('Cylinder size updated.');
       } else {
-        await dispatch(createSize(sizeForm)).unwrap();
+        await dispatch(createSize(sizeData())).unwrap();
         toast.success('Cylinder size added.');
       }
       setSizeModalOpen(false);
+      dispatch(fetchStock(branchFilter)); // stock value uses the size values
     } catch {
       // Error message is already shown by the axios interceptor
     } finally {
@@ -173,23 +188,23 @@ const Cylinders = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center space-x-3">
             <FaGasPump className="text-[#9B1C1C] dark:text-red-400" />
-            <span>Cylinders & Stock</span>
+            <span>Assets & Stock</span>
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">
-            Filled and empty cylinders per branch, size and regulator
+            Filled and empty cylinders per branch, and what they are worth
           </p>
         </div>
 
         {tab === 'stock' ? (
-          <button onClick={openOpeningStock} className="btn-primary flex items-center space-x-2 text-sm cursor-pointer shrink-0">
+          can('stock.create') && (<button onClick={openOpeningStock} className="btn-primary flex items-center space-x-2 text-sm cursor-pointer shrink-0">
             <FaPlus size={12} />
             <span>Opening Stock</span>
-          </button>
+          </button>)
         ) : (
-          <button onClick={openAddSize} className="btn-primary flex items-center space-x-2 text-sm cursor-pointer shrink-0">
+          can('stock.create') && (<button onClick={openAddSize} className="btn-primary flex items-center space-x-2 text-sm cursor-pointer shrink-0">
             <FaPlus size={12} />
             <span>Add Cylinder Size</span>
-          </button>
+          </button>)
         )}
       </div>
 
@@ -234,16 +249,20 @@ const Cylinders = () => {
             <div className="card-premium">
               <p className="text-xs text-slate-400 font-bold uppercase">Total Cylinders</p>
               <p className="text-3xl font-black text-slate-900 dark:text-white mt-1">{stockSummary.total_cylinders}</p>
+              <p className="text-sm font-bold text-slate-500 mt-1">Value: {formatCurrency(Number(stockSummary.total_value || 0))}</p>
             </div>
             <div className="card-premium border-l-4 border-l-emerald-500">
               <p className="text-xs text-slate-400 font-bold uppercase">Filled</p>
               <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{stockSummary.total_filled}</p>
+              <p className="text-sm font-bold text-slate-500 mt-1">Value: {formatCurrency(Number(stockSummary.filled_value || 0))}</p>
             </div>
             <div className="card-premium border-l-4 border-l-rose-600">
               <p className="text-xs text-slate-400 font-bold uppercase">Empty</p>
               <p className="text-3xl font-black text-rose-600 dark:text-rose-400 mt-1">{stockSummary.total_empty}</p>
+              <p className="text-sm font-bold text-slate-500 mt-1">Value: {formatCurrency(Number(stockSummary.empty_value || 0))}</p>
             </div>
           </div>
+          <p className="text-xs text-slate-400 -mt-2">Values come from each size's Empty / Filled value (Cylinder Sizes tab).</p>
 
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
             {loadingStock ? (
@@ -260,6 +279,9 @@ const Cylinders = () => {
                     <th className={thClass}>Filled</th>
                     <th className={thClass}>Empty</th>
                     <th className={thClass}>Total</th>
+                    <th className={`${thClass} text-right`}>Filled Value</th>
+                    <th className={`${thClass} text-right`}>Empty Value</th>
+                    <th className={`${thClass} text-right`}>Total Value</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -271,6 +293,9 @@ const Cylinders = () => {
                       <td className={`${tdClass} font-bold text-emerald-600 dark:text-emerald-400`}>{s.filled_quantity}</td>
                       <td className={`${tdClass} font-bold text-rose-600 dark:text-rose-400`}>{s.empty_quantity}</td>
                       <td className={`${tdClass} font-bold`}>{s.total_cylinders}</td>
+                      <td className={`${tdClass} text-right`}>{formatCurrency(Number(s.filled_value || 0))}</td>
+                      <td className={`${tdClass} text-right`}>{formatCurrency(Number(s.empty_value || 0))}</td>
+                      <td className={`${tdClass} text-right font-bold`}>{formatCurrency(Number(s.total_value || 0))}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -293,6 +318,8 @@ const Cylinders = () => {
                 <tr>
                   <th className={thClass}>Name</th>
                   <th className={thClass}>Gas Weight</th>
+                  <th className={thClass}>Empty Value</th>
+                  <th className={thClass}>Filled Value</th>
                   <th className={thClass}>Status</th>
                   <th className={`${thClass} text-right`}>Actions</th>
                 </tr>
@@ -302,6 +329,8 @@ const Cylinders = () => {
                   <tr key={size.id}>
                     <td className={`${tdClass} font-bold`}>{size.name}</td>
                     <td className={tdClass}>{Number(size.weight)} kg</td>
+                    <td className={tdClass}>{formatCurrency(Number(size.empty_value || 0))}</td>
+                    <td className={tdClass}>{formatCurrency(Number(size.filled_value || 0))}</td>
                     <td className={tdClass}>
                       <span className={`badge-premium ${size.status ? 'badge-success' : 'badge-danger'}`}>
                         {size.status ? 'Active' : 'Inactive'}
@@ -309,24 +338,24 @@ const Cylinders = () => {
                     </td>
                     <td className={`${tdClass} text-right`}>
                       <div className="inline-flex gap-2">
-                        <button
+                        {can('stock.update') && (<button
                           onClick={() => openEditSize(size)}
                           className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                         >
                           <FaEdit /> Edit
-                        </button>
-                        <button
+                        </button>)}
+                        {can('stock.update') && (<button
                           onClick={() => handleToggleSize(size)}
                           className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
                         >
                           <FaPowerOff /> {size.status ? 'Deactivate' : 'Activate'}
-                        </button>
-                        <button
+                        </button>)}
+                        {can('stock.delete') && (<button
                           onClick={() => handleDeleteSize(size)}
                           className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
                         >
                           <FaTrash /> Delete
-                        </button>
+                        </button>)}
                       </div>
                     </td>
                   </tr>
@@ -351,6 +380,16 @@ const Cylinders = () => {
                 <label className={labelClass}>Gas Weight (kg)</label>
                 <input type="number" required min="0.01" step="0.01" placeholder="e.g. 11.8" value={sizeForm.weight}
                   onChange={(e) => setSizeForm({ ...sizeForm, weight: e.target.value })} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Empty cylinder value (Rs)</label>
+                <input type="number" min="0" step="0.01" placeholder="e.g. 5000" value={sizeForm.empty_value}
+                  onChange={(e) => setSizeForm({ ...sizeForm, empty_value: e.target.value })} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Filled cylinder value (Rs)</label>
+                <input type="number" min="0" step="0.01" placeholder="e.g. 9000" value={sizeForm.filled_value}
+                  onChange={(e) => setSizeForm({ ...sizeForm, filled_value: e.target.value })} className={inputClass} />
               </div>
             </div>
             <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">

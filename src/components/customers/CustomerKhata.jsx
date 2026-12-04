@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -18,8 +19,8 @@ const tdClass = 'px-3 py-2 text-sm text-slate-700 dark:text-slate-200';
 const today = () => format(new Date(), 'yyyy-MM-dd');
 
 /**
- * Customer khata: statement with running balance, pending empty cylinders,
- * receive a payment (udhaar wasooli) and take back pending empties.
+ * Customer ledger: statement with running balance, pending empty cylinders,
+ * receive a payment (collect dues) and take back pending empties.
  */
 const CustomerKhata = ({ customer, onClose, onChanged }) => {
   const { shops } = useSelector((state) => state.shops);
@@ -113,7 +114,7 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
     setActiveForm('return');
   };
 
-  // After a payment or return: reload the khata here and the balance on the customer list
+  // After a payment or return: reload the ledger here and the balance on the customer list
   const afterSave = (message) => {
     toast.success(message);
     setActiveForm(null);
@@ -176,7 +177,7 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
           {/* Header */}
           <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
-              <h3 className="text-xl font-bold">Khata: {customer.name}</h3>
+              <h3 className="text-xl font-bold">Ledger: {customer.name}</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">{customer.phone} · {customer.type === 'commercial' ? 'Commercial' : 'Domestic'}</p>
             </div>
             <button
@@ -190,7 +191,7 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
           {/* Balance + pending + actions */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="card-premium">
-              <p className="text-xs text-slate-400 font-bold uppercase">Current Udhaar</p>
+              <p className="text-xs text-slate-400 font-bold uppercase">Current Balance</p>
               <p className={`text-2xl font-black mt-1 ${summary?.current_balance > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                 {formatCurrency(summary?.current_balance || 0)}
               </p>
@@ -210,20 +211,20 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
               )}
             </div>
             <div className="flex flex-col gap-2 justify-center">
-              <button
+              {can('customer-payments.create') && (<button
                 onClick={() => setActiveForm(activeForm === 'payment' ? null : 'payment')}
                 disabled={!summary || summary.current_balance <= 0}
                 className="btn-primary flex items-center justify-center gap-2 text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <FaMoneyBillWave /> Receive Payment
-              </button>
-              <button
+              </button>)}
+              {can('customer-payments.create') && (<button
                 onClick={() => (activeForm === 'return' ? setActiveForm(null) : openReturnForm())}
                 disabled={pending.length === 0}
                 className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <FaUndo /> Return Empty Cylinders
-              </button>
+              </button>)}
             </div>
           </div>
 
@@ -328,7 +329,7 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
           {/* Statement */}
           <div className="mt-3 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto max-h-96 overflow-y-auto">
             {loading ? (
-              <p className="p-6 text-center text-sm text-slate-500">Loading khata...</p>
+              <p className="p-6 text-center text-sm text-slate-500">Loading ledger...</p>
             ) : !ledger || ledger.transactions.length === 0 ? (
               <p className="p-6 text-center text-sm text-slate-500">No entries for this period.</p>
             ) : (
@@ -368,10 +369,10 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
                       <td className="px-2">
                         {/* Only a payment received on its own (not with a sale) can be deleted here */}
                         {t.type === 'credit' && !t.invoice_number && (
-                          <button onClick={() => handleDeletePayment(t)} title="Delete this payment"
+                          can('customer-payments.delete') && (<button onClick={() => handleDeletePayment(t)} title="Delete this payment"
                             className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
                             <FaTrash size={11} />
-                          </button>
+                          </button>)
                         )}
                       </td>
                     </tr>
@@ -414,10 +415,10 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
                         <td className={`${tdClass} text-right font-bold`}>{r.quantity}</td>
                         <td className={tdClass}>{r.branch?.name}</td>
                         <td className="px-2">
-                          <button onClick={() => handleDeleteReturn(r)} title="Delete this return"
+                          {can('customer-payments.delete') && (<button onClick={() => handleDeleteReturn(r)} title="Delete this return"
                             className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
                             <FaTrash size={11} />
-                          </button>
+                          </button>)}
                         </td>
                       </tr>
                     ))}

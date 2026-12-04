@@ -9,18 +9,23 @@ import CylinderPurchase from './components/pages/CylinderPurchase';
 import { DEFAULT_PURCHASE_PATH } from './config/purchaseCategories';
 import CylinderSale from './components/pages/CylinderSale';
 import GasSale from './components/pages/GasSale';
-import CylinderUsage from './components/pages/CylinderUsage';
 import { DEFAULT_SALES_PATH } from './config/salesCategories';
 import Expense from './components/pages/Expense';
 import CommitteeCollection from './components/pages/CommitteeCollection';
 import Customers from './components/pages/Customers';
 import Suppliers from './components/pages/Suppliers';
 import Cylinders from './components/pages/Cylinders';
+import Products from './components/pages/Products';
+import Users from './components/pages/Users';
 import Reports from './components/pages/Reports';
 import Settings from './components/pages/Settings';
 
 import Login from './components/pages/Login';
 import { isLoggedIn } from './utils/authHelper';
+
+// Checks the login every time the app part opens (right after login too),
+// not only once when the browser first loads the app
+const RequireLogin = () => (isLoggedIn() ? <MainLayout /> : <Navigate to="/login" replace />);
 
 function App() {
   return (
@@ -55,7 +60,7 @@ function App() {
         <Route path="/login" element={<Login />} />
 
         {/* All app pages need a login; without a token the user is sent to /login */}
-        <Route path="/" element={isLoggedIn() ? <MainLayout /> : <Navigate to="/login" replace />}>
+        <Route path="/" element={<RequireLogin />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="shops" element={<Shops />} />
@@ -69,7 +74,6 @@ function App() {
             <Route index element={<Navigate to={DEFAULT_SALES_PATH} replace />} />
             <Route path="cylinder" element={<CylinderSale />} />
             <Route path="gas" element={<GasSale />} />
-            <Route path="usage" element={<CylinderUsage />} />
             <Route path="*" element={<Navigate to={DEFAULT_SALES_PATH} replace />} />
           </Route>
           <Route path="expense" element={<Expense />} />
@@ -77,6 +81,8 @@ function App() {
           <Route path="suppliers" element={<Suppliers />} />
           <Route path="customers" element={<Customers />} />
           <Route path="cylinders" element={<Cylinders />} />
+          <Route path="products" element={<Products />} />
+          <Route path="users" element={<Users />} />
           <Route path="reports" element={<Reports />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

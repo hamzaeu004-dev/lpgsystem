@@ -8,6 +8,7 @@ import { format } from 'date-fns';
 import { purchaseAPI } from '../../features/purchases/purchaseAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
+import { can } from '../../utils/permissions';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-60 disabled:cursor-not-allowed';
@@ -20,9 +21,13 @@ const emptyItem = { cylinder_size_id: '', regulator_number: 20, quantity: 1 };
  * Price = rate per kg x (cylinder weight x quantity). The backend does the final calculation;
  * the numbers here are only a live preview.
  * When editing, supplier, branch and invoice number cannot be changed (backend does not allow it).
+ * Without the "gas-purchases.price" permission (e.g. a branch user) the price and payment fields
+ * are hidden: the stock is saved as "price pending" and the admin sets the price later.
  */
 const PurchaseForm = ({ purchase, onClose, onSaved }) => {
   const isEdit = Boolean(purchase);
+  // A price-pending purchase gets its price from "Set price", not from Edit
+  const showPrice = can('gas-purchases.price') && !(isEdit && purchase.status === 'pending_price');
   const { shops } = useSelector((state) => state.shops);
   const { suppliers } = useSelector((state) => state.suppliers);
   const { sizes } = useSelector((state) => state.cylinders);
@@ -35,7 +40,7 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
           branch_id: purchase.branch_id,
           invoice_number: purchase.invoice_number,
           purchase_date: purchase.purchase_date,
-          rate_per_kg: Number(purchase.rate_per_kg),
+          rate_per_kg: purchase.rate_per_kg ? Number(purchase.rate_per_kg) : '',
           description: purchase.description || '',
           paid_amount: Number(purchase.paid_amount) || '',
           payment_method: purchase.payment?.payment_method || 'cash',
@@ -93,24 +98,26 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
       toast.error('Same cylinder size and regulator is added twice. Increase the quantity instead.');
       return;
     }
-    if (paid > totalAmount) {
+    if (showPrice && paid > totalAmount) {
       toast.error('Paid amount cannot be more than the bill.');
       return;
     }
 
     const data = {
       purchase_date: form.purchase_date,
-      rate_per_kg: Number(form.rate_per_kg),
       description: form.description || null,
       items: items.map((i) => ({
         cylinder_size_id: Number(i.cylinder_size_id),
         regulator_number: Number(i.regulator_number),
         quantity: Number(i.quantity),
       })),
-      paid_amount: paid,
-      reference_no: form.reference_no || null,
     };
-    if (paid > 0) data.payment_method = form.payment_method;
+    if (showPrice) {
+      data.rate_per_kg = Number(form.rate_per_kg);
+      data.paid_amount = paid;
+      data.reference_no = form.reference_no || null;
+      if (paid > 0) data.payment_method = form.payment_method;
+    }
     if (!isEdit) {
       data.supplier_id = Number(form.supplier_id);
       data.branch_id = Number(form.branch_id);
@@ -121,10 +128,10 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
     try {
       if (isEdit) {
         await purchaseAPI.update(purchase.id, data);
-        toast.success('Purchase updated. Stock and supplier khata adjusted.');
+        toast.success(showPrice ? 'Purchase updated. Stock and supplier ledger adjusted.' : 'Purchase updated. Stock adjusted.');
       } else {
         await purchaseAPI.create(data);
-        toast.success('Purchase saved. Stock and supplier khata updated.');
+        toast.success(showPrice ? 'Purchase saved. Stock and supplier ledger updated.' : 'Stock added. The admin will set the price.');
       }
       onSaved();
     } catch {
@@ -146,7 +153,9 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
               <h3 className="text-xl font-bold">{isEdit ? `Edit Purchase ${purchase.invoice_number}` : 'New Gas Purchase'}</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Empty cylinders go to the plant and come back filled</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {showPrice ? 'Empty cylinders go to the plant and come back filled' : 'Enter the stock only. The admin will set the price later.'}
+              </p>
             </div>
             <button onClick={onClose} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
               <FaTimes />
@@ -183,11 +192,13 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
                 <label className={labelClass}>Date</label>
                 <input type="date" required value={form.purchase_date} onChange={(e) => setField('purchase_date', e.target.value)} className={inputClass} />
               </div>
-              <div>
-                <label className={labelClass}>Rate per kg</label>
-                <input type="number" required min="0.01" step="0.01" placeholder="e.g. 300" value={form.rate_per_kg}
-                  onChange={(e) => setField('rate_per_kg', e.target.value)} className={inputClass} />
-              </div>
+              {showPrice && (
+                <div>
+                  <label className={labelClass}>Rate per kg</label>
+                  <input type="number" required min="0.01" step="0.01" placeholder="e.g. 300" value={form.rate_per_kg}
+                    onChange={(e) => setField('rate_per_kg', e.target.value)} className={inputClass} />
+                </div>
+              )}
               <div>
                 <label className={labelClass}>Note (optional)</label>
                 <input type="text" value={form.description} onChange={(e) => setField('description', e.target.value)} className={inputClass} />
@@ -221,7 +232,7 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
                     <input type="number" required min="1" value={item.quantity} onChange={(e) => setItem(index, 'quantity', e.target.value)}
                       className={`${inputClass} !mt-0 col-span-2`} title="Quantity" />
                     <div className="col-span-3 text-right text-sm">
-                      <div className="font-bold">{formatCurrency(rows[index].price)}</div>
+                      {showPrice && <div className="font-bold">{formatCurrency(rows[index].price)}</div>}
                       <div className="text-xs text-slate-400">{rows[index].kg.toFixed(2)} kg</div>
                     </div>
                     <button type="button" disabled={items.length === 1} onClick={() => setItems((list) => list.filter((_, i) => i !== index))}
@@ -234,11 +245,12 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
               </div>
               <div className="mt-3 flex justify-end gap-6 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
                 <span>Total Gas: <strong>{totalKg.toFixed(2)} kg</strong></span>
-                <span>Bill: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(totalAmount)}</strong></span>
+                {showPrice && <span>Bill: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(totalAmount)}</strong></span>}
               </div>
             </div>
 
-            {/* Payment at purchase */}
+            {/* Payment at purchase (only for users who set prices) */}
+            {showPrice && (
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
               <div>
                 <label className={labelClass}>Paid now</label>
@@ -259,9 +271,10 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
                   onChange={(e) => setField('reference_no', e.target.value)} className={inputClass} />
               </div>
               <div className="text-sm text-right pb-2">
-                Goes to khata: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(Math.max(totalAmount - paid, 0))}</strong>
+                Balance due: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(Math.max(totalAmount - paid, 0))}</strong>
               </div>
             </div>
+            )}
 
             <div className="pt-2 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={onClose}

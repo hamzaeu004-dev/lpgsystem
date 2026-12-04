@@ -372,6 +372,20 @@ button, .btn-primary, [role="button"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  white-space: nowrap;   /* "Add New Branch" stays on one line */
+  flex-shrink: 0;
+}
+
+/* ========== TABLES ========== */
+/* Dates, amounts and headings stay on one line; wide tables scroll sideways inside their box */
+table th,
+table td {
+  white-space: nowrap;
+}
+
+/* Numbers line up in columns */
+table td {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Hover: only a slightly darker red */

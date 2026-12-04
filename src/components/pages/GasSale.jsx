@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { can } from '../../utils/permissions';
 import { useSelector, useDispatch } from 'react-redux';
 import toast from 'react-hot-toast';
 import { fetchGasSales } from '../../features/gasSales/gasSaleSlice';
@@ -6,7 +7,10 @@ import { gasSaleAPI } from '../../features/gasSales/gasSaleAPI';
 import { fetchCustomers } from '../../features/customers/customerSlice';
 import { formatCurrency } from '../../utils/helpers';
 import GasSaleForm from '../sales/GasSaleForm';
-import { FaPlus, FaSearch, FaEdit, FaTrash } from 'react-icons/fa';
+import SaleReceipt from '../sales/SaleReceipt';
+import OpenCylindersPanel from '../sales/OpenCylindersPanel';
+import { fetchSizes } from '../../features/cylinders/cylinderSlice';
+import { FaPlus, FaSearch, FaEdit, FaTrash, FaPrint } from 'react-icons/fa';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -27,6 +31,8 @@ const GasSale = () => {
   const [filters, setFilters] = useState(emptyFilters);
   const [searchTerm, setSearchTerm] = useState('');
   const [formSale, setFormSale] = useState(undefined); // undefined = closed, null = new, object = edit
+  const [cylinderReload, setCylinderReload] = useState(0); // bump to reload the open cylinders panel
+  const [receiptId, setReceiptId] = useState(null); // bill shown as a printable slip
 
   const params = useMemo(
     () => Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '')),
@@ -36,6 +42,11 @@ const GasSale = () => {
   useEffect(() => {
     dispatch(fetchGasSales(params));
   }, [dispatch, params]);
+
+  // The "Open cylinder" form needs cylinder sizes
+  useEffect(() => {
+    dispatch(fetchSizes());
+  }, [dispatch]);
 
   const visibleSales = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -49,20 +60,25 @@ const GasSale = () => {
 
   const setFilter = (key, value) => setFilters((f) => ({ ...f, [key]: value }));
 
-  // Reload sales and customer balances (udhaar, or a customer created from the form)
-  const handleSaved = () => {
+  // Reload sales and customer balances (balance, or a customer created from the form)
+  // A gas sale changes the gas left in the open cylinders too
+  // A new bill opens its printable slip right away
+  const handleSaved = (newSaleId) => {
     setFormSale(undefined);
+    if (newSaleId) setReceiptId(newSaleId);
     dispatch(fetchGasSales(params));
     dispatch(fetchCustomers());
+    setCylinderReload((n) => n + 1);
   };
 
   const handleDelete = async (s) => {
-    if (!window.confirm(`Delete gas sale ${s.invoice_number}?`)) return;
+    if (!window.confirm(`Delete gas sale ${s.invoice_number}? Its gas goes back into the cylinder.`)) return;
     try {
       await gasSaleAPI.delete(s.id);
       toast.success('Gas sale deleted.');
       dispatch(fetchGasSales(params));
       dispatch(fetchCustomers());
+      setCylinderReload((n) => n + 1);
     } catch {
       // shown by interceptor
     }
@@ -76,22 +92,22 @@ const GasSale = () => {
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Gas Sale</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">Loose gas filled by kg in the customer's own cylinder</p>
         </div>
-        <button onClick={() => setFormSale(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
+        {can('gas-sales.create') && (<button onClick={() => setFormSale(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
           <FaPlus size={12} />
           <span>New Gas Sale</span>
-        </button>
+        </button>)}
       </div>
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <FaSearch className="absolute left-3.5 top-3 text-slate-400 dark:text-slate-500" size={14} />
           <input
             type="text"
             placeholder="Invoice, customer or phone..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] w-60"
+            className="pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] w-full sm:w-64"
           />
         </div>
         <select value={filters.branch_id} onChange={(e) => setFilter('branch_id', e.target.value)} className={selectClass}>
@@ -113,6 +129,9 @@ const GasSale = () => {
         )}
       </div>
 
+      {/* Open cylinders: the gas these sales come from */}
+      <OpenCylindersPanel branchId={filters.branch_id} reloadKey={cylinderReload} />
+
       {/* Summary from the backend */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="card-premium">
@@ -129,7 +148,7 @@ const GasSale = () => {
           <p className="text-2xl font-black mt-1 text-emerald-600 dark:text-emerald-400">{formatCurrency(summary?.total_paid || 0)}</p>
         </div>
         <div className="card-premium">
-          <p className="text-xs text-slate-400 font-bold uppercase">On Udhaar</p>
+          <p className="text-xs text-slate-400 font-bold uppercase">Unpaid</p>
           <p className="text-2xl font-black mt-1 text-rose-600 dark:text-rose-400">{formatCurrency(summary?.total_due || 0)}</p>
         </div>
       </div>
@@ -164,7 +183,7 @@ const GasSale = () => {
               {visibleSales.map((s) => {
                 const due = Number(s.total_amount) - Number(s.paid_amount);
                 return (
-                  <tr key={s.id} onClick={() => setFormSale(s)} title="Open to edit"
+                  <tr key={s.id} onClick={can('gas-sales.update') ? () => setFormSale(s) : undefined} title={can('gas-sales.update') ? 'Open to edit' : undefined}
                     className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                     <td className={tdClass}>{s.sale_date}</td>
                     <td className={`${tdClass} font-mono text-xs font-bold`}>{s.invoice_number}</td>
@@ -179,7 +198,15 @@ const GasSale = () => {
                       )}
                     </td>
                     <td className={tdClass}>{s.branch?.name}</td>
-                    <td className={`${tdClass} text-right`}>{Number(s.quantity_kg)}</td>
+                    <td className={`${tdClass} text-right`}>
+                      {Number(s.quantity_kg) > 0 ? Number(s.quantity_kg) : '-'}
+                      {/* Products sold on the same bill */}
+                      {s.product_items?.length > 0 && (
+                        <div className="text-[11px] text-slate-400" title={s.product_items.map((p) => `${p.quantity} x ${p.product?.name}`).join(', ')}>
+                          + {s.product_items.reduce((n, p) => n + p.quantity, 0)} product(s) · {formatCurrency(Number(s.products_amount))}
+                        </div>
+                      )}
+                    </td>
                     <td className={`${tdClass} text-right`}>{formatCurrency(Number(s.rate))}</td>
                     <td className={`${tdClass} text-right font-bold`}>{formatCurrency(Number(s.total_amount))}</td>
                     <td className={`${tdClass} text-right ${due > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
@@ -188,14 +215,18 @@ const GasSale = () => {
                     </td>
                     <td className={tdClass}>
                       <div className="flex items-center justify-end gap-1.5">
-                        <button onClick={(e) => { e.stopPropagation(); setFormSale(s); }} title="Edit"
+                        <button onClick={(e) => { e.stopPropagation(); setReceiptId(s.id); }} title="Print bill"
+                          className={`${iconBtnClass} border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
+                          <FaPrint size={12} />
+                        </button>
+                        {can('gas-sales.update') && (<button onClick={(e) => { e.stopPropagation(); setFormSale(s); }} title="Edit"
                           className={`${iconBtnClass} border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
                           <FaEdit size={12} />
-                        </button>
-                        <button onClick={(e) => { e.stopPropagation(); handleDelete(s); }} title="Delete"
+                        </button>)}
+                        {can('gas-sales.delete') && (<button onClick={(e) => { e.stopPropagation(); handleDelete(s); }} title="Delete"
                           className={`${iconBtnClass} border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40`}>
                           <FaTrash size={12} />
-                        </button>
+                        </button>)}
                       </div>
                     </td>
                   </tr>
@@ -209,6 +240,8 @@ const GasSale = () => {
       {formSale !== undefined && (
         <GasSaleForm gasSale={formSale} onClose={() => setFormSale(undefined)} onSaved={handleSaved} />
       )}
+
+      {receiptId && <SaleReceipt type="gas" saleId={receiptId} onClose={() => setReceiptId(null)} />}
     </div>
   );
 };

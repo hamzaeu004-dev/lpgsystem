@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaTimes, FaMoneyBillWave, FaTrash } from 'react-icons/fa';
@@ -17,7 +18,7 @@ const tdClass = 'px-3 py-2 text-sm text-slate-700 dark:text-slate-200';
 const today = () => format(new Date(), 'yyyy-MM-dd');
 
 /**
- * Supplier khata: purchase bills and payments with a running balance,
+ * Supplier ledger: purchase bills and payments with a running balance,
  * and a form to pay the supplier (no advance allowed, backend checks it).
  */
 const SupplierKhata = ({ supplier, onClose, onChanged }) => {
@@ -81,7 +82,7 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
       toast.success('Payment saved.');
       setPaymentForm((f) => ({ ...f, amount: '', reference_no: '', description: '' }));
       setShowPayment(false);
-      loadLedger(); // refresh this khata
+      loadLedger(); // refresh this ledger
       onChanged(); // refresh the balance on the supplier list
     } catch {
       // e.g. "Advance payment to the supplier is not allowed..." — shown by interceptor
@@ -104,7 +105,7 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
           {/* Header */}
           <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
-              <h3 className="text-xl font-bold">Khata: {supplier.name}</h3>
+              <h3 className="text-xl font-bold">Ledger: {supplier.name}</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">{supplier.phone}{supplier.address ? ` · ${supplier.address}` : ''}</p>
             </div>
             <button
@@ -124,13 +125,13 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
               </p>
             </div>
             <div className="flex items-center">
-              <button
+              {can('supplier-payments.create') && (<button
                 onClick={() => setShowPayment((v) => !v)}
                 disabled={!summary || summary.current_balance <= 0}
                 className="btn-primary w-full flex items-center justify-center gap-2 text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <FaMoneyBillWave /> Pay Supplier
-              </button>
+              </button>)}
             </div>
           </div>
 
@@ -193,7 +194,7 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
           {/* Statement */}
           <div className="mt-3 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto max-h-96 overflow-y-auto">
             {loading ? (
-              <p className="p-6 text-center text-sm text-slate-500">Loading khata...</p>
+              <p className="p-6 text-center text-sm text-slate-500">Loading ledger...</p>
             ) : !ledger || (ledger.transactions.length === 0 && !from) ? (
               <p className="p-6 text-center text-sm text-slate-500">No entries for this period.</p>
             ) : (
@@ -233,10 +234,10 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
                       <td className={`${tdClass} text-right font-bold`}>{formatCurrency(t.balance)}</td>
                       <td className="px-2">
                         {t.type === 'credit' && !t.purchase_id && (
-                          <button onClick={() => handleDeletePayment(t)} title="Delete this payment"
+                          can('supplier-payments.delete') && (<button onClick={() => handleDeletePayment(t)} title="Delete this payment"
                             className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
                             <FaTrash size={11} />
-                          </button>
+                          </button>)
                         )}
                       </td>
                     </tr>

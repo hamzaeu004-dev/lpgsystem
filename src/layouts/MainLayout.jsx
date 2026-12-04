@@ -1,21 +1,38 @@
 import React, { useState, useEffect } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../components/common/Sidebar';
 import Header from '../components/common/Header';
 import { useDispatch } from 'react-redux';
 import { fetchShops } from '../features/shops/shopSlice';
 import { fetchCustomers } from '../features/customers/customerSlice';
+import { refreshCurrentUser } from '../utils/authHelper';
+import { canAny, canOpen, firstAllowedPath } from '../utils/permissions';
 
 const MainLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth >= 1024);
-  
-  const dispatch = useDispatch();
+  // Pages wait until the latest permissions are loaded from the server
+  const [userReady, setUserReady] = useState(false);
 
-// Load branches once for the whole app (Dashboard, Sales, Inventory... all use them)
-useEffect(() => {
-  dispatch(fetchShops());
-  dispatch(fetchCustomers());
-}, [dispatch]);
+  const dispatch = useDispatch();
+  const { pathname } = useLocation();
+
+  // Fresh role and permissions first, then the shared lists (branches, customers)
+  useEffect(() => {
+    let active = true;
+    refreshCurrentUser()
+      .catch(() => {}) // 401 is handled by axios (goes to login); otherwise keep the saved user
+      .finally(() => {
+        if (!active) return;
+        setUserReady(true);
+        dispatch(fetchShops());
+        if (canAny('customers.view', 'cylinder-sales.create', 'gas-sales.create')) {
+          dispatch(fetchCustomers());
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [dispatch]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -30,6 +47,14 @@ useEffect(() => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  if (!userReady) {
+    return (
+      <div className="app-frame flex h-screen w-full items-center justify-center">
+        <div className="w-10 h-10 border-4 border-white/30 border-t-white rounded-full animate-spin" aria-label="Loading" />
+      </div>
+    );
+  }
+
   return (
     // Green frame; the sidebar sits directly on it and the page lives in a rounded panel
     <div className="app-frame flex h-screen w-full overflow-hidden relative">
@@ -40,7 +65,8 @@ useEffect(() => {
           <Header toggleSidebar={() => setSidebarOpen(!sidebarOpen)} />
 
           <main className="flex-1 overflow-y-auto px-3 sm:px-6 lg:px-8 pb-6 pt-2 space-y-6">
-            <Outlet />
+            {/* A page this role may not open goes to the first page it can open */}
+            {canOpen(pathname) ? <Outlet /> : <Navigate to={firstAllowedPath()} replace />}
           </main>
         </div>
       </div>

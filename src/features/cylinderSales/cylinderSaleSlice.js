@@ -2,7 +2,7 @@ import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { cylinderSaleAPI } from './cylinderSaleAPI';
 
 // Only the list lives in Redux. Create / update / delete call cylinderSaleAPI directly
-// and then reload, because they also change stock and the customer khata.
+// and then reload, because they also change stock and the customer ledger.
 export const fetchCylinderSales = createAsyncThunk('cylinderSales/fetchAll', async (params, { rejectWithValue }) => {
   try {
     const res = await cylinderSaleAPI.getAll(params);

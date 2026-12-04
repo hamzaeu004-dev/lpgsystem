@@ -4,8 +4,9 @@ import { shopAPI } from './shopAPI';
 // Load branches + stock, and add stock totals to each branch
 export const fetchShops = createAsyncThunk('shops/fetchAll', async (_, { rejectWithValue }) => {
   try {
-    const [branchRes, stockRes] = await Promise.all([shopAPI.getAll(), shopAPI.getStock()]);
-    const stocks = stockRes.data.stocks;
+    // Stock totals are extra: a user without stock permission still gets the branch list
+    const [branchRes, stockRes] = await Promise.all([shopAPI.getAll(), shopAPI.getStock().catch(() => null)]);
+    const stocks = stockRes?.data?.stocks || [];
 
     return branchRes.data.map((branch) => {
       const rows = stocks.filter((s) => s.branch_id === branch.id);

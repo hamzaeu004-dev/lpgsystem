@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -90,7 +91,7 @@ const Shops = () => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Shops & Branches</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Branches</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">Manage LPG branches and see each branch's cylinder stock</p>
         </div>
 
@@ -106,10 +107,10 @@ const Shops = () => {
             />
           </div>
 
-          <button onClick={openAddModal} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
+          {can('branches.create') && (<button onClick={openAddModal} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
             <FaPlus size={12} />
             <span>Add New Branch</span>
-          </button>
+          </button>)}
         </div>
       </div>
 
@@ -119,13 +120,7 @@ const Shops = () => {
       ) : filteredShops.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredShops.map((shop) => (
-            <motion.div
-              key={shop.id}
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.3 }}
-              className="card-premium flex flex-col justify-between"
-            >
+            <div key={shop.id} className="card-premium flex flex-col justify-between">
               <div>
                 <div className="flex items-start justify-between">
                   <div className="flex items-center space-x-3">
@@ -172,26 +167,26 @@ const Shops = () => {
 
               {/* Actions */}
               <div className="mt-5 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2 text-xs">
-                <button
+                {can('branches.update') && (<button
                   onClick={() => openEditModal(shop)}
                   className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
                 >
                   <FaEdit /> Edit
-                </button>
-                <button
+                </button>)}
+                {can('branches.update') && (<button
                   onClick={() => handleToggleStatus(shop)}
                   className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer transition-colors"
                 >
                   <FaPowerOff /> {shop.status ? 'Deactivate' : 'Activate'}
-                </button>
-                <button
+                </button>)}
+                {can('branches.delete') && (<button
                   onClick={() => handleDelete(shop)}
                   className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer transition-colors"
                 >
                   <FaTrash /> Delete
-                </button>
+                </button>)}
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
       ) : (

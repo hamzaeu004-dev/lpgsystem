@@ -7,7 +7,7 @@ export const supplierAPI = {
   update: (id, data) => api.put(`/suppliers/update/${id}`, data),
   delete: (id) => api.delete(`/suppliers/delete/${id}`),
 
-  // Khata (statement): params = { from, to } (both optional)
+  // Ledger (statement): params = { from, to } (both optional)
   getLedger: (id, params) => api.get(`/supplier-ledger/show/${id}`, { params }),
   // Payment we make to the supplier (plant)
   makePayment: (data) => api.post('/supplier-payments/store', data),

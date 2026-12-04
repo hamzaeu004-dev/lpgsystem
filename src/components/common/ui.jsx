@@ -3,8 +3,10 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { FaTimes } from 'react-icons/fa';
+import { formatCurrency } from '../../utils/helpers';
 
-export const fmt = (n) => `Rs. ${Number(n || 0).toLocaleString()}`;
+// Same money format as the rest of the app
+export const fmt = (n) => formatCurrency(n);
 
 export const TONE = {
   emerald: { icon: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400', text: 'text-emerald-600 dark:text-emerald-400', bar: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800' },

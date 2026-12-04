@@ -31,6 +31,14 @@ export const loginUser = async (email, password) => {
   return res.data.user;
 };
 
+// Get the user again from the server (fresh role, branch and permissions) and save it.
+// Called when the app opens, so permission changes made by the owner show up after a refresh.
+export const refreshCurrentUser = async () => {
+  const res = await api.get('/me');
+  localStorage.setItem(USER_KEY, JSON.stringify(res.data));
+  return res.data;
+};
+
 // Tell the backend to cancel the token, then forget it here (even if the request fails)
 export const logoutUser = async () => {
   try {

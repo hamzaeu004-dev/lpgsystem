@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -26,7 +27,7 @@ const Suppliers = () => {
   const [editingSupplier, setEditingSupplier] = useState(null); // null = adding
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [khataSupplier, setKhataSupplier] = useState(null); // supplier whose khata is open
+  const [khataSupplier, setKhataSupplier] = useState(null); // supplier whose ledger is open
 
   useEffect(() => {
     dispatch(fetchSuppliers());
@@ -97,7 +98,7 @@ const Suppliers = () => {
     }
   };
 
-  // Action buttons sit inside a clickable row, so stop the click from also opening the khata
+  // Action buttons sit inside a clickable row, so stop the click from also opening the ledger
   const stop = (fn) => (e) => {
     e.stopPropagation();
     fn();
@@ -108,27 +109,27 @@ const Suppliers = () => {
 
   const actionButtons = (s) => (
     <div className="flex items-center justify-end gap-1.5">
-      <button
+      {can('suppliers.update') && (<button
         onClick={stop(() => openEditModal(s))}
         title="Edit"
         className={`${iconBtnClass} border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}
       >
         <FaEdit size={12} />
-      </button>
-      <button
+      </button>)}
+      {can('suppliers.update') && (<button
         onClick={stop(() => handleToggleStatus(s))}
         title={s.status ? 'Deactivate' : 'Activate'}
         className={`${iconBtnClass} border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40`}
       >
         <FaPowerOff size={12} />
-      </button>
-      <button
+      </button>)}
+      {can('suppliers.delete') && (<button
         onClick={stop(() => handleDelete(s))}
         title="Delete"
         className={`${iconBtnClass} border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40`}
       >
         <FaTrash size={12} />
-      </button>
+      </button>)}
     </div>
   );
 
@@ -153,10 +154,10 @@ const Suppliers = () => {
             />
           </div>
 
-          <button onClick={openAddModal} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
+          {can('suppliers.create') && (<button onClick={openAddModal} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
             <FaPlus size={12} />
             <span>Add Supplier</span>
-          </button>
+          </button>)}
         </div>
       </div>
 
@@ -199,7 +200,7 @@ const Suppliers = () => {
                   <tr
                     key={s.id}
                     onClick={() => setKhataSupplier(s)}
-                    title="Open khata"
+                    title="Open ledger"
                     className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                   >
                     <td className={tdClass}>
@@ -309,7 +310,7 @@ const Suppliers = () => {
         document.body
       )}
 
-      {/* Khata window */}
+      {/* Ledger window */}
       {khataSupplier && (
         <SupplierKhata
           supplier={khataSupplier}

@@ -2,7 +2,7 @@ import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { purchaseAPI } from './purchaseAPI';
 
 // Only the lists live in Redux. Create / update / delete call purchaseAPI directly
-// and then reload the list, because they also change stock and the supplier khata.
+// and then reload the list, because they also change stock and the supplier ledger.
 export const fetchPurchases = createAsyncThunk('purchases/fetchAll', async (_, { rejectWithValue }) => {
   try {
     const res = await purchaseAPI.getAll();

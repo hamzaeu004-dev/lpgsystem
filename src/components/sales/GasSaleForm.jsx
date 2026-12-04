@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -6,8 +6,10 @@ import { FaTimes } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { gasSaleAPI } from '../../features/gasSales/gasSaleAPI';
+import { openCylinderAPI } from '../../features/openCylinders/openCylinderAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
+import SaleProductsSection, { productRowsFromBill, productPayload, productRowsTotal } from './SaleProductsSection';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -23,8 +25,8 @@ const customerModes = [
  * Add / edit a loose gas sale (by kg).
  * Customer modes:
  *  - walk_in: no name, must pay the full amount now (backend sets paid = total)
- *  - registered: pick a customer, can pay part and leave the rest as udhaar
- *  - new: register the walk-in right here (name + phone), then udhaar is allowed
+ *  - registered: pick a customer, can pay part and leave the rest as credit
+ *  - new: register the walk-in right here (name + phone), then credit is allowed
  * When editing, the customer cannot be changed (backend does not allow it).
  */
 const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
@@ -59,6 +61,9 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
           reference_no: '',
         }
   );
+  // Products sold on this bill (pipe, regulator etc.). Optional.
+  const originalProductRows = useMemo(() => productRowsFromBill(gasSale), [gasSale]);
+  const [productRows, setProductRows] = useState(originalProductRows);
   const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', type: 'domestic', address: '' });
 
   const customerOptions = useMemo(
@@ -67,38 +72,94 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
   );
   const selectedCustomer = customers.find((c) => c.id === Number(form.customer_id));
 
+  // Gas left in the branch's open cylinders (a new sale cannot be more than this)
+  const [openGasKg, setOpenGasKg] = useState(null);
+  useEffect(() => {
+    if (!form.branch_id) {
+      setOpenGasKg(null);
+      return;
+    }
+    let active = true;
+    openCylinderAPI
+      .getAll({ branch_id: form.branch_id })
+      .then((res) => {
+        if (active) setOpenGasKg(Number(res.data.available_kg));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [form.branch_id]);
+  const notEnoughGas = !isEdit && openGasKg !== null && Number(form.quantity_kg || 0) > openGasKg;
+
+  // The registered customer's last gas sale (kg, rate, total), so staff can see the last price.
+  // When editing, the sale being edited is skipped. undefined = still loading, null = no earlier sale.
+  const [lastGasSale, setLastGasSale] = useState(null);
+  useEffect(() => {
+    if (mode !== 'registered' || !form.customer_id) {
+      setLastGasSale(null);
+      return;
+    }
+    let active = true;
+    setLastGasSale(undefined);
+    gasSaleAPI
+      .getAll({ customer_id: form.customer_id })
+      .then((res) => {
+        // Backend sends the newest sale first
+        if (active) setLastGasSale(res.data.gas_sales.find((s) => !isEdit || s.id !== gasSale.id) || null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [mode, form.customer_id, isEdit, gasSale]);
+
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
   const isWalkIn = mode === 'walk_in';
-  const total = Math.round((Number(form.quantity_kg) || 0) * (Number(form.rate) || 0) * 100) / 100;
+  const gasKg = Number(form.quantity_kg) || 0;
+  const hasProducts = productRows.some((r) => r.product_id);
+  const gasTotal = Math.round(gasKg * (Number(form.rate) || 0) * 100) / 100;
+  const productsTotal = productRowsTotal(productRows);
+  const total = Math.round((gasTotal + productsTotal) * 100) / 100;
   // Walk-in always pays the full amount
   const paid = isWalkIn ? total : Number(form.paid_amount) || 0;
 
-  // Customer khata preview (the backend does the real check).
-  // "before" = customer's udhaar without this sale. When editing, the customer's current balance
+  // Customer ledger preview (the backend does the real check).
+  // "before" = customer's balance without this sale. When editing, the customer's current balance
   // already includes this sale's old unpaid part, so take it out first.
-  // It can be negative: e.g. this bill was already paid later from the khata.
+  // It can be negative: e.g. this bill was already paid later from the ledger.
   const oldUnpaid = isEdit ? Number(gasSale.total_amount) - Number(gasSale.paid_amount) : 0;
   const before = mode === 'registered' && selectedCustomer ? Number(selectedCustomer.balance || 0) - oldUnpaid : 0;
   const udhaarAfter = Math.round((before + total - paid) * 100) / 100;
-  // Paying more than this would make the khata go below zero (advance is not allowed)
+  // Paying more than this would make the ledger go below zero (advance is not allowed)
   const maxPaid = Math.max(0, Math.min(total, Math.round((before + total) * 100) / 100));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (gasKg <= 0 && !hasProducts) {
+      toast.error('Enter the gas quantity or add a product.');
+      return;
+    }
+    const ids = productRows.filter((r) => r.product_id).map((r) => Number(r.product_id));
+    if (new Set(ids).size !== ids.length) {
+      toast.error('The same product is added twice. Increase the quantity instead.');
+      return;
+    }
     if (paid > total) {
       toast.error('Paid amount cannot be more than the bill.');
       return;
     }
     if (!isWalkIn && paid > maxPaid) {
-      toast.error(`Customer khata allows at most ${formatCurrency(maxPaid)} now. This bill is already paid from the khata.`);
+      toast.error(`Customer ledger allows at most ${formatCurrency(maxPaid)} now. Part of this bill is already paid from the ledger.`);
       return;
     }
 
     const data = {
       sale_date: form.sale_date,
-      quantity_kg: Number(form.quantity_kg),
-      rate: Number(form.rate),
+      quantity_kg: gasKg,
+      rate: Number(form.rate) || 0,
+      products: productPayload(productRows),
       description: form.description || null,
       reference_no: form.reference_no || null,
     };
@@ -121,14 +182,16 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
 
     setSaving(true);
     try {
+      let newSaleId = null;
       if (isEdit) {
         await gasSaleAPI.update(gasSale.id, data);
         toast.success('Gas sale updated.');
       } else {
         const res = await gasSaleAPI.create(data);
         toast.success(`Gas sale ${res.data.gas_sale.invoice_number} saved.`);
+        newSaleId = res.data.gas_sale.id;
       }
-      onSaved();
+      onSaved(newSaleId);
     } catch {
       // e.g. "phone number is already registered" — shown by interceptor
     } finally {
@@ -185,10 +248,26 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
                 </select>
                 {selectedCustomer && (
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Current udhaar:{' '}
+                    Current balance:{' '}
                     <strong className={Number(selectedCustomer.balance) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
                       {formatCurrency(Number(selectedCustomer.balance || 0))}
                     </strong>
+                  </p>
+                )}
+                {selectedCustomer && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Last gas purchase:{' '}
+                    {lastGasSale === undefined ? (
+                      <span>loading...</span>
+                    ) : lastGasSale ? (
+                      <>
+                        <strong className="text-slate-700 dark:text-slate-200">{lastGasSale.sale_date}</strong>
+                        {' '}({lastGasSale.invoice_number}) · {Number(lastGasSale.quantity_kg)} kg @ {formatCurrency(Number(lastGasSale.rate))}/kg
+                        {' '}· Bill <strong className="text-slate-700 dark:text-slate-200">{formatCurrency(Number(lastGasSale.total_amount))}</strong>
+                      </>
+                    ) : (
+                      <span>first gas purchase</span>
+                    )}
                   </p>
                 )}
               </div>
@@ -235,12 +314,19 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
               </div>
               <div>
                 <label className={labelClass}>Gas (kg)</label>
-                <input type="number" required min="0.01" step="0.01" placeholder="e.g. 5" value={form.quantity_kg}
+                <input type="number" required={!hasProducts} min="0" step="0.01" placeholder={hasProducts ? '0 = products only' : 'e.g. 5'} value={form.quantity_kg}
                   onChange={(e) => setField('quantity_kg', e.target.value)} className={inputClass} />
+                {!isEdit && openGasKg !== null && (
+                  <p className={`text-[11px] mt-1 ${notEnoughGas || openGasKg === 0 ? 'text-red-500 font-bold' : 'text-slate-400'}`}>
+                    {openGasKg === 0
+                      ? 'No open cylinder. Open one first.'
+                      : `Open cylinders: ${openGasKg.toLocaleString(undefined, { maximumFractionDigits: 3 })} kg left${notEnoughGas ? ' — not enough' : ''}`}
+                  </p>
+                )}
               </div>
               <div>
                 <label className={labelClass}>Rate per kg</label>
-                <input type="number" required min="0.01" step="0.01" placeholder="e.g. 320" value={form.rate}
+                <input type="number" required={gasKg > 0} min={gasKg > 0 ? '0.01' : '0'} step="0.01" placeholder="e.g. 320" value={form.rate}
                   onChange={(e) => setField('rate', e.target.value)} className={inputClass} />
               </div>
               <div className="col-span-2 md:col-span-4">
@@ -249,7 +335,13 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
               </div>
             </div>
 
+            {/* Products bought with the gas (optional) */}
+            <SaleProductsSection branchId={form.branch_id} rows={productRows} setRows={setProductRows} originalRows={originalProductRows} />
+
             <div className="text-right text-lg">
+              {hasProducts && (
+                <span className="text-sm text-slate-500 mr-3">Gas {formatCurrency(gasTotal)} + Products {formatCurrency(productsTotal)} =</span>
+              )}
               Total: <strong className="text-[#9B1C1C] dark:text-red-400">{formatCurrency(total)}</strong>
             </div>
 
@@ -271,7 +363,7 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
                   </div>
                 )}
                 {!isWalkIn && maxPaid < total && (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">Max: {formatCurrency(maxPaid)} (rest already paid from khata)</p>
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">Max: {formatCurrency(maxPaid)} (rest already paid from ledger)</p>
                 )}
               </div>
               <div>
@@ -289,10 +381,10 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
               </div>
               <div className="text-sm text-right pb-2">
                 {isWalkIn ? (
-                  <span className="text-slate-500">No udhaar for walk-in</span>
+                  <span className="text-slate-500">No credit for walk-in customers</span>
                 ) : (
                   <>
-                    Customer udhaar after save:{' '}
+                    Customer balance after save:{' '}
                     <strong className={udhaarAfter > 0 ? 'text-rose-600 dark:text-rose-400' : udhaarAfter < 0 ? 'text-red-600' : 'text-emerald-600 dark:text-emerald-400'}>
                       {formatCurrency(udhaarAfter)}
                     </strong>

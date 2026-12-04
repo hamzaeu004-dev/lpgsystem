@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -9,7 +10,8 @@ import { fetchCustomers } from '../../features/customers/customerSlice';
 import { fetchSizes } from '../../features/cylinders/cylinderSlice';
 import { formatCurrency } from '../../utils/helpers';
 import CylinderSaleForm from '../sales/CylinderSaleForm';
-import { FaPlus, FaSearch, FaTimes, FaEdit, FaTrash } from 'react-icons/fa';
+import SaleReceipt from '../sales/SaleReceipt';
+import { FaPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaPrint } from 'react-icons/fa';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -18,6 +20,9 @@ const selectClass =
 const dateClass =
   'px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium text-slate-900 dark:text-white outline-none';
 const iconBtnClass = 'p-2 rounded-lg border cursor-pointer transition-colors';
+
+// "home", "shop" or both, from the sale's cylinder rows (for the badges in the list)
+const saleForList = (items = []) => ['home', 'shop'].filter((f) => items.some((i) => (i.sale_for || 'home') === f));
 
 const CylinderSale = () => {
   const dispatch = useDispatch();
@@ -31,6 +36,7 @@ const CylinderSale = () => {
 
   const [formSale, setFormSale] = useState(undefined); // undefined = closed, null = new, object = edit
   const [detailSale, setDetailSale] = useState(null);
+  const [receiptId, setReceiptId] = useState(null); // bill shown as a printable slip
 
   // Only send filters that have a value
   const params = useMemo(
@@ -59,23 +65,25 @@ const CylinderSale = () => {
 
   const setFilter = (key, value) => setFilters((f) => ({ ...f, [key]: value }));
 
-  // A sale changes stock and the customer khata: reload sales and customer balances
+  // A sale changes stock and the customer ledger: reload sales and customer balances
   const reloadAfterChange = () => {
     dispatch(fetchCylinderSales(params));
     dispatch(fetchCustomers());
   };
 
-  const handleSaved = () => {
+  // A new bill opens its printable slip right away
+  const handleSaved = (newSaleId) => {
     setFormSale(undefined);
     setDetailSale(null);
     reloadAfterChange();
+    if (newSaleId) setReceiptId(newSaleId);
   };
 
   const handleDelete = async (s) => {
-    if (!window.confirm(`Delete sale ${s.invoice_number}? Stock and customer khata will be reversed.`)) return;
+    if (!window.confirm(`Delete sale ${s.invoice_number}? Stock and customer ledger will be reversed.`)) return;
     try {
       await cylinderSaleAPI.delete(s.id);
-      toast.success('Sale deleted. Stock and khata reversed.');
+      toast.success('Sale deleted. Stock and ledger reversed.');
       setDetailSale(null);
       reloadAfterChange();
     } catch {
@@ -96,22 +104,22 @@ const CylinderSale = () => {
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Cylinder Sale</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">Filled cylinders sold to registered customers</p>
         </div>
-        <button onClick={() => setFormSale(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
+        {can('cylinder-sales.create') && (<button onClick={() => setFormSale(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
           <FaPlus size={12} />
           <span>New Sale</span>
-        </button>
+        </button>)}
       </div>
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <FaSearch className="absolute left-3.5 top-3 text-slate-400 dark:text-slate-500" size={14} />
           <input
             type="text"
             placeholder="Invoice, customer or phone..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] w-60"
+            className="pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] w-full sm:w-64"
           />
         </div>
         <select value={filters.branch_id} onChange={(e) => setFilter('branch_id', e.target.value)} className={selectClass}>
@@ -151,7 +159,7 @@ const CylinderSale = () => {
           <p className="text-2xl font-black mt-1 text-emerald-600 dark:text-emerald-400">{formatCurrency(summary?.total_paid || 0)}</p>
         </div>
         <div className="card-premium">
-          <p className="text-xs text-slate-400 font-bold uppercase">On Udhaar</p>
+          <p className="text-xs text-slate-400 font-bold uppercase">Unpaid</p>
           <p className="text-2xl font-black mt-1 text-rose-600 dark:text-rose-400">{formatCurrency(summary?.total_due || 0)}</p>
         </div>
       </div>
@@ -189,7 +197,15 @@ const CylinderSale = () => {
                   <td className={tdClass}>{s.sale_date}</td>
                   <td className={`${tdClass} font-mono text-xs font-bold`}>{s.invoice_number}</td>
                   <td className={tdClass}>
-                    <div className="font-semibold">{s.customer?.name}</div>
+                    <div className="font-semibold flex items-center gap-1.5">
+                      {s.customer?.name}
+                      {/* Home / Shop is chosen on each cylinder row; a sale can have both */}
+                      {saleForList(s.items).map((f) => (
+                        <span key={f} className={`badge-premium ${f === 'shop' ? 'badge-warning' : 'badge-info'}`}>
+                          {f === 'shop' ? 'Shop' : 'Home'}
+                        </span>
+                      ))}
+                    </div>
                     <div className="text-xs text-slate-400">{s.customer?.phone}</div>
                   </td>
                   <td className={tdClass}>{s.branch?.name}</td>
@@ -201,14 +217,18 @@ const CylinderSale = () => {
                   </td>
                   <td className={tdClass}>
                     <div className="flex items-center justify-end gap-1.5">
-                      <button onClick={stop(() => setFormSale(s))} title="Edit"
+                      <button onClick={stop(() => setReceiptId(s.id))} title="Print bill"
+                        className={`${iconBtnClass} border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
+                        <FaPrint size={12} />
+                      </button>
+                      {can('cylinder-sales.update') && (<button onClick={stop(() => setFormSale(s))} title="Edit"
                         className={`${iconBtnClass} border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
                         <FaEdit size={12} />
-                      </button>
-                      <button onClick={stop(() => handleDelete(s))} title="Delete"
+                      </button>)}
+                      {can('cylinder-sales.delete') && (<button onClick={stop(() => handleDelete(s))} title="Delete"
                         className={`${iconBtnClass} border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40`}>
                         <FaTrash size={12} />
-                      </button>
+                      </button>)}
                     </div>
                   </td>
                 </tr>
@@ -247,6 +267,7 @@ const CylinderSale = () => {
                     <tr>
                       <th className={thClass}>Cylinder</th>
                       <th className={thClass}>Reg</th>
+                      <th className={thClass}>For</th>
                       <th className={`${thClass} text-right`}>Qty</th>
                       <th className={`${thClass} text-right`}>Rate</th>
                       <th className={`${thClass} text-right`}>Empty Back</th>
@@ -258,6 +279,11 @@ const CylinderSale = () => {
                       <tr key={i.id}>
                         <td className={tdClass}>{i.cylinder_size?.name} ({Number(i.weight)} kg)</td>
                         <td className={tdClass}>{i.regulator_number}</td>
+                        <td className={tdClass}>
+                          <span className={`badge-premium ${i.sale_for === 'shop' ? 'badge-warning' : 'badge-info'}`}>
+                            {i.sale_for === 'shop' ? 'Shop' : 'Home'}
+                          </span>
+                        </td>
                         <td className={`${tdClass} text-right`}>{i.quantity}</td>
                         <td className={`${tdClass} text-right`}>
                           {formatCurrency(Number(i.rate))}
@@ -265,6 +291,12 @@ const CylinderSale = () => {
                         </td>
                         <td className={`${tdClass} text-right ${i.empty_returned < i.quantity ? 'text-amber-600 dark:text-amber-400 font-bold' : ''}`}>
                           {i.empty_returned} / {i.quantity}
+                          {/* The customer's cylinder, when it was a different size / regulator */}
+                          {i.empty_returned > 0 && i.empty_cylinder_size && (
+                            <div className="text-[11px] font-normal text-slate-500">
+                              gave {i.empty_cylinder_size.name} ({Number(i.empty_cylinder_size.weight)} kg) reg {i.empty_regulator_number}
+                            </div>
+                          )}
                         </td>
                         <td className={`${tdClass} text-right font-bold`}>{formatCurrency(Number(i.total_price))}</td>
                       </tr>
@@ -272,6 +304,32 @@ const CylinderSale = () => {
                   </tbody>
                 </table>
               </div>
+
+              {/* Products sold on the same bill */}
+              {detailSale.product_items?.length > 0 && (
+                <div className="mt-3 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-slate-50 dark:bg-slate-800/60">
+                      <tr>
+                        <th className={thClass}>Product</th>
+                        <th className={`${thClass} text-right`}>Qty</th>
+                        <th className={`${thClass} text-right`}>Rate</th>
+                        <th className={`${thClass} text-right`}>Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {detailSale.product_items.map((p) => (
+                        <tr key={p.id}>
+                          <td className={tdClass}>{p.product?.name}</td>
+                          <td className={`${tdClass} text-right`}>{p.quantity}</td>
+                          <td className={`${tdClass} text-right`}>{formatCurrency(Number(p.rate))}</td>
+                          <td className={`${tdClass} text-right font-bold`}>{formatCurrency(Number(p.total_price))}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
               <div className="mt-4 space-y-1 text-sm text-right">
                 <div>Bill: <strong>{formatCurrency(Number(detailSale.total_amount))}</strong></div>
@@ -281,21 +339,25 @@ const CylinderSale = () => {
                     <span className="text-xs text-slate-400"> · {detailSale.payment.payment_method}{detailSale.payment.reference_no ? ` · ${detailSale.payment.reference_no}` : ''}</span>
                   )}
                 </div>
-                <div>Added to udhaar: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(Number(detailSale.due_amount))}</strong></div>
+                <div>Balance due: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(Number(detailSale.due_amount))}</strong></div>
                 {detailSale.pending_empties > 0 && (
-                  <div className="text-amber-600 dark:text-amber-400">Pending empty cylinders: <strong>{detailSale.pending_empties}</strong> (take back from the customer khata)</div>
+                  <div className="text-amber-600 dark:text-amber-400">Pending empty cylinders: <strong>{detailSale.pending_empties}</strong> (take back from the customer ledger)</div>
                 )}
                 {detailSale.description && <div className="text-xs text-slate-500">Note: {detailSale.description}</div>}
               </div>
 
               <div className="mt-5 pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
-                <button onClick={() => handleDelete(detailSale)}
+                <button onClick={() => setReceiptId(detailSale.id)}
+                  className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+                  <FaPrint /> Print
+                </button>
+                {can('cylinder-sales.delete') && (<button onClick={() => handleDelete(detailSale)}
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-sm font-semibold hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
                   <FaTrash size={12} /> Delete
-                </button>
-                <button onClick={() => setFormSale(detailSale)} className="btn-primary flex items-center gap-2 cursor-pointer">
+                </button>)}
+                {can('cylinder-sales.update') && (<button onClick={() => setFormSale(detailSale)} className="btn-primary flex items-center gap-2 cursor-pointer">
                   <FaEdit size={12} /> Edit
-                </button>
+                </button>)}
               </div>
             </motion.div>
           </div>
@@ -311,6 +373,8 @@ const CylinderSale = () => {
           onSaved={handleSaved}
         />
       )}
+
+      {receiptId && <SaleReceipt type="cylinder" saleId={receiptId} onClose={() => setReceiptId(null)} />}
     </div>
   );
 };

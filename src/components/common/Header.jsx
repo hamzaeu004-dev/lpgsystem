@@ -13,10 +13,12 @@ const PAGE_TITLES = {
   '/expense': 'Expense',
   '/suppliers': 'Suppliers',
   '/committee-collection': 'Committee Collection',
-  '/shops': 'Shops & Outlets',
+  '/shops': 'Branches',
   '/customers': 'Customers',
-  '/cylinders': 'Cylinder Logistics',
+  '/cylinders': 'Assets & Stock',
+  '/products': 'Products',
   '/reports': 'Reports',
+  '/users': 'Users & Roles',
   '/settings': 'Settings'
 };
 

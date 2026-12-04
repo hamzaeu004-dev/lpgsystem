@@ -8,6 +8,7 @@ import { format } from 'date-fns';
 import { purchaseAPI } from '../../features/purchases/purchaseAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
+import { can } from '../../utils/permissions';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -21,9 +22,17 @@ const emptyItem = { cylinder_size_id: '', regulator_number: 20, condition: 'fill
  * Each row: filled or empty, price of the cylinder and (optional) price of the gas.
  * If the supplier gives one combined price, put it in "Cylinder price" and leave gas empty.
  * Supplier, branch and invoice number cannot be changed when editing.
+ * Without the "cylinder-purchases.price" permission the price and payment fields are hidden:
+ * the cylinders are saved as "price pending" and the admin sets the prices later.
  */
 const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
   const isEdit = Boolean(purchase);
+  // A price-pending purchase gets its prices from "Set price", not from Edit
+  const showPrice = can('cylinder-purchases.price') && !(isEdit && purchase.status === 'pending_price');
+  // Row columns (12-column grid): wider when the price columns are hidden
+  const col = showPrice
+    ? { size: 'col-span-3', reg: 'col-span-1', cond: 'col-span-2', qty: 'col-span-1' }
+    : { size: 'col-span-5', reg: 'col-span-2', cond: 'col-span-2', qty: 'col-span-2' };
   const { shops } = useSelector((state) => state.shops);
   const { suppliers } = useSelector((state) => state.suppliers);
   const { sizes } = useSelector((state) => state.cylinders);
@@ -59,7 +68,7 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
           regulator_number: i.regulator_number,
           condition: i.condition,
           quantity: i.quantity,
-          cylinder_price: Number(i.cylinder_price),
+          cylinder_price: i.cylinder_price === null ? '' : Number(i.cylinder_price),
           gas_price: Number(i.gas_price) || '',
         }))
       : [{ ...emptyItem }]
@@ -93,7 +102,7 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
       toast.error('Same cylinder, regulator and condition is added twice. Increase the quantity instead.');
       return;
     }
-    if (paid > totalAmount) {
+    if (showPrice && paid > totalAmount) {
       toast.error('Paid amount cannot be more than the bill.');
       return;
     }
@@ -106,13 +115,17 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
         regulator_number: Number(i.regulator_number),
         condition: i.condition,
         quantity: Number(i.quantity),
-        cylinder_price: Number(i.cylinder_price),
-        gas_price: i.condition === 'filled' ? Number(i.gas_price) || 0 : 0,
+        ...(showPrice && {
+          cylinder_price: Number(i.cylinder_price),
+          gas_price: i.condition === 'filled' ? Number(i.gas_price) || 0 : 0,
+        }),
       })),
-      paid_amount: paid,
-      reference_no: form.reference_no || null,
     };
-    if (paid > 0) data.payment_method = form.payment_method;
+    if (showPrice) {
+      data.paid_amount = paid;
+      data.reference_no = form.reference_no || null;
+      if (paid > 0) data.payment_method = form.payment_method;
+    }
     if (!isEdit) {
       data.supplier_id = Number(form.supplier_id);
       data.branch_id = Number(form.branch_id);
@@ -123,10 +136,10 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
     try {
       if (isEdit) {
         await purchaseAPI.updateCylinder(purchase.id, data);
-        toast.success('Purchase updated. Stock and supplier khata adjusted.');
+        toast.success(showPrice ? 'Purchase updated. Stock and supplier ledger adjusted.' : 'Purchase updated. Stock adjusted.');
       } else {
         await purchaseAPI.createCylinder(data);
-        toast.success('New cylinders added to stock.');
+        toast.success(showPrice ? 'New cylinders added to stock.' : 'Cylinders added to stock. The admin will set the price.');
       }
       onSaved();
     } catch {
@@ -148,7 +161,9 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
               <h3 className="text-xl font-bold">{isEdit ? `Edit ${purchase.invoice_number}` : 'New Cylinder Purchase'}</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">New cylinders come into stock. Nothing is given back.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {showPrice ? 'New cylinders come into stock. Nothing is given back.' : 'Enter the stock only. The admin will set the price later.'}
+              </p>
             </div>
             <button onClick={onClose} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
               <FaTimes />
@@ -202,37 +217,43 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
               </div>
 
               <div className="hidden md:grid grid-cols-12 gap-2 mb-1 px-1">
-                <span className={`${colLabel} col-span-3`}>Cylinder</span>
-                <span className={`${colLabel} col-span-1`}>Reg</span>
-                <span className={`${colLabel} col-span-2`}>Condition</span>
-                <span className={`${colLabel} col-span-1`}>Qty</span>
-                <span className={`${colLabel} col-span-2`}>Cylinder price</span>
-                <span className={`${colLabel} col-span-1`}>Gas price</span>
-                <span className={`${colLabel} col-span-1 text-right`}>Total</span>
+                <span className={`${colLabel} ${col.size}`}>Cylinder</span>
+                <span className={`${colLabel} ${col.reg}`}>Reg</span>
+                <span className={`${colLabel} ${col.cond}`}>Condition</span>
+                <span className={`${colLabel} ${col.qty}`}>Qty</span>
+                {showPrice && (
+                  <>
+                    <span className={`${colLabel} col-span-2`}>Cylinder price</span>
+                    <span className={`${colLabel} col-span-1`}>Gas price</span>
+                    <span className={`${colLabel} col-span-1 text-right`}>Total</span>
+                  </>
+                )}
               </div>
 
               <div className="space-y-2">
                 {items.map((item, index) => (
                   <div key={index} className="grid grid-cols-12 gap-2 items-center">
                     <select required value={item.cylinder_size_id} onChange={(e) => setItem(index, 'cylinder_size_id', e.target.value)}
-                      className={`${inputClass} !mt-0 col-span-3 cursor-pointer`}>
+                      className={`${inputClass} !mt-0 ${col.size} cursor-pointer`}>
                       <option value="">Size</option>
                       {sizeOptions.map((s) => (
                         <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
                       ))}
                     </select>
                     <select value={item.regulator_number} onChange={(e) => setItem(index, 'regulator_number', e.target.value)}
-                      className={`${inputClass} !mt-0 col-span-1 cursor-pointer !px-1`}>
+                      className={`${inputClass} !mt-0 ${col.reg} cursor-pointer !px-1`}>
                       <option value={20}>20</option>
                       <option value={22}>22</option>
                     </select>
                     <select value={item.condition} onChange={(e) => setItem(index, 'condition', e.target.value)}
-                      className={`${inputClass} !mt-0 col-span-2 cursor-pointer`}>
+                      className={`${inputClass} !mt-0 ${col.cond} cursor-pointer`}>
                       <option value="filled">Filled</option>
                       <option value="empty">Empty</option>
                     </select>
                     <input type="number" required min="1" value={item.quantity} onChange={(e) => setItem(index, 'quantity', e.target.value)}
-                      className={`${inputClass} !mt-0 col-span-1 !px-2`} title="Quantity" />
+                      className={`${inputClass} !mt-0 ${col.qty} !px-2`} title="Quantity" />
+                    {showPrice && (
+                    <>
                     <input type="number" required min="0" step="0.01" placeholder="Per cylinder" value={item.cylinder_price}
                       onChange={(e) => setItem(index, 'cylinder_price', e.target.value)} className={`${inputClass} !mt-0 col-span-2`}
                       title="Price of one cylinder (or the full price if the supplier gives one price)" />
@@ -240,6 +261,8 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
                       disabled={item.condition === 'empty'} onChange={(e) => setItem(index, 'gas_price', e.target.value)}
                       className={`${inputClass} !mt-0 col-span-1 !px-2`} title="Gas price per cylinder (leave empty if included in cylinder price)" />
                     <div className="col-span-1 text-right text-sm font-bold">{formatCurrency(rowTotal(item))}</div>
+                    </>
+                    )}
                     <button type="button" disabled={items.length === 1} onClick={() => setItems((list) => list.filter((_, i) => i !== index))}
                       title="Remove row"
                       className="col-span-1 justify-self-center p-2 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
@@ -248,15 +271,16 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-slate-400">One combined price? Put it in "Cylinder price" and leave "Gas price" empty.</p>
+              {showPrice && <p className="mt-2 text-xs text-slate-400">One combined price? Put it in "Cylinder price" and leave "Gas price" empty.</p>}
               <div className="mt-3 flex justify-end gap-6 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
                 <span>Filled: <strong>{filledCount}</strong></span>
                 <span>Empty: <strong>{emptyCount}</strong></span>
-                <span>Bill: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(totalAmount)}</strong></span>
+                {showPrice && <span>Bill: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(totalAmount)}</strong></span>}
               </div>
             </div>
 
-            {/* Payment at purchase */}
+            {/* Payment at purchase (only for users who set prices) */}
+            {showPrice && (
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
               <div>
                 <label className={labelClass}>Paid now</label>
@@ -277,9 +301,10 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
                   onChange={(e) => setField('reference_no', e.target.value)} className={inputClass} />
               </div>
               <div className="text-sm text-right pb-2">
-                Goes to khata: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(Math.max(totalAmount - paid, 0))}</strong>
+                Balance due: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(Math.max(totalAmount - paid, 0))}</strong>
               </div>
             </div>
+            )}
 
             <div className="pt-2 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={onClose}

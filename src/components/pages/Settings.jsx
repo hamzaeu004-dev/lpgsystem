@@ -1,12 +1,13 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaUserShield, FaSignOutAlt, FaKey } from 'react-icons/fa';
 import { getCurrentUser, logoutUser } from '../../utils/authHelper';
+import { canOpen } from '../../utils/permissions';
 
 /**
  * Account settings: who is logged in, and logout.
- * Users and passwords are managed on the server for now (roles and a users page come later).
+ * Logins, passwords and roles are managed on the Users & Roles page.
  */
 const Settings = () => {
   const navigate = useNavigate();
@@ -46,16 +47,23 @@ const Settings = () => {
         </div>
       </div>
 
-      {/* How passwords are changed for now */}
+      {/* Where logins and passwords are managed */}
       <div className="card-premium">
         <h2 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <FaKey className="text-[#9B1C1C]" /> Change password / add a login
         </h2>
         <p className="text-sm text-slate-600 dark:text-slate-300 mt-2">
-          Logins are managed on the server. Run this command in the backend folder
-          (same email = change that user's password, new email = new login):
+          {canOpen('/users') ? (
+            <>Open <Link to="/users" className="font-bold text-[#9B1C1C] dark:text-red-400 hover:underline">Users &amp; Roles</Link> to add staff logins, change passwords and set what each role can do.</>
+          ) : (
+            'Ask the owner to change your password or your access.'
+          )}
         </p>
-        <pre className="mt-3 p-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200 overflow-x-auto">php artisan app:create-admin</pre>
+        {user.branch_name && (
+          <p className="text-sm text-slate-600 dark:text-slate-300 mt-2">
+            You work in <span className="font-bold">{user.branch_name}</span> only.
+          </p>
+        )}
       </div>
     </div>
   );

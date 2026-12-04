@@ -79,6 +79,13 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    // No permission while only loading data (e.g. a list this role cannot see): stay quiet,
+    // the page just shows less. Saving or deleting without permission still shows the message.
+    const isRead = (error.config?.method || 'get').toLowerCase() === 'get';
+    if (error.response?.status === 403 && isRead) {
+      return Promise.reject(error);
+    }
+
     toast.error(friendlyMessage(error));
     return Promise.reject(error);
   }

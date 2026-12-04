@@ -7,21 +7,26 @@ import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { cylinderSaleAPI } from '../../features/cylinderSales/cylinderSaleAPI';
 import { cylinderAPI } from '../../features/cylinders/cylinderAPI';
-import { formatCurrency } from '../../utils/helpers';
+import { customerAPI } from '../../features/customers/customerAPI';
+import { formatCurrency, cylinderList } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
+import SaleProductsSection, { productRowsFromBill, productPayload, productRowsTotal } from './SaleProductsSection';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
 const labelClass = 'text-xs font-bold text-slate-700 dark:text-slate-300 uppercase';
 const colLabel = 'text-[10px] font-bold uppercase text-slate-400';
 
-const emptyItem = { cylinder_size_id: '', regulator_number: 20, quantity: 1, rate_type: 'per_cylinder', rate: '', empty_returned: 1 };
+const emptyItem = {
+  cylinder_size_id: '', regulator_number: 20, sale_for: 'home', quantity: 1, rate_type: 'per_cylinder', rate: '', empty_returned: 1,
+  empty_cylinder_size_id: '', empty_regulator_number: '', // the customer's cylinder, only when different from the one sold
+};
 const stockKey = (sizeId, reg) => `${Number(sizeId)}-${Number(reg)}`;
 
 /**
  * Add / edit a cylinder sale to a registered customer.
  * Each row: size, regulator, quantity, rate (per cylinder or per kg) and empties returned.
- * Empties not returned stay pending on the customer; the unpaid amount goes to their khata.
+ * Empties not returned stay pending on the customer; the unpaid amount goes to their ledger.
  * Branch and customer cannot be changed when editing (backend does not allow it).
  */
 const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
@@ -58,13 +63,20 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
       ? sale.items.map((i) => ({
           cylinder_size_id: i.cylinder_size_id,
           regulator_number: i.regulator_number,
+          sale_for: i.sale_for || 'home',
           quantity: i.quantity,
           rate_type: i.rate_type,
           rate: Number(i.rate),
           empty_returned: i.empty_returned,
+          empty_cylinder_size_id: i.empty_cylinder_size_id || '',
+          empty_regulator_number: i.empty_regulator_number || '',
         }))
       : [{ ...emptyItem }]
   );
+
+  // Products sold on this bill (pipe, regulator etc.). Optional.
+  const originalProductRows = useMemo(() => productRowsFromBill(sale), [sale]);
+  const [productRows, setProductRows] = useState(originalProductRows);
 
   // Filled stock of the selected branch, to show next to each row
   useEffect(() => {
@@ -104,7 +116,58 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
   );
   const selectedCustomer = customers.find((c) => c.id === Number(form.customer_id));
 
+  // All empty cylinders this customer still has to return (from every old sale), shown under the customer
+  const [customerPending, setCustomerPending] = useState([]);
+  useEffect(() => {
+    if (!form.customer_id) {
+      setCustomerPending([]);
+      return;
+    }
+    let active = true;
+    customerAPI
+      .getLedger(form.customer_id)
+      .then((res) => {
+        if (active) setCustomerPending(res.data.pending_cylinders || []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [form.customer_id]);
+  const customerPendingTotal = customerPending.reduce((sum, p) => sum + Number(p.pending), 0);
+
+  // The customer's last cylinder sale (date, items, rates, total), so staff can see the last price.
+  // When editing, the sale being edited is skipped. undefined = still loading, null = no earlier sale.
+  const [lastSale, setLastSale] = useState(null);
+  useEffect(() => {
+    if (!form.customer_id) {
+      setLastSale(null);
+      return;
+    }
+    let active = true;
+    setLastSale(undefined);
+    cylinderSaleAPI
+      .getAll({ customer_id: form.customer_id })
+      .then((res) => {
+        // Backend sends the newest sale first
+        if (active) setLastSale(res.data.sales.find((s) => !isEdit || s.id !== sale.id) || null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [form.customer_id, isEdit, sale]);
+
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+
+  // Default Home/Shop for a row: from the customer type (commercial = shop). Each row can still be changed.
+  const defaultSaleFor = (customer) => (customer?.type === 'commercial' ? 'shop' : 'home');
+
+  const handleCustomerChange = (customerId) => {
+    const customer = customers.find((c) => c.id === Number(customerId));
+    setForm((f) => ({ ...f, customer_id: customerId }));
+    setItems((list) => list.map((item) => ({ ...item, sale_for: defaultSaleFor(customer) })));
+  };
   const setItem = (index, key, value) =>
     setItems((list) =>
       list.map((item, i) => {
@@ -128,28 +191,35 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
     }
     return qty * rate;
   };
-  const totalAmount = items.reduce((sum, item) => sum + rowTotal(item), 0);
+  const cylindersTotal = items.reduce((sum, item) => sum + rowTotal(item), 0);
+  const productsTotal = productRowsTotal(productRows);
+  const totalAmount = cylindersTotal + productsTotal;
   const totalQty = items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
   const pendingEmpties = items.reduce((sum, i) => sum + Math.max((Number(i.quantity) || 0) - (Number(i.empty_returned) || 0), 0), 0);
   const paid = Number(form.paid_amount) || 0;
 
-  // Customer khata preview (the backend does the real check).
-  // "before" = customer's udhaar without this sale. When editing, the current balance already
+  // Customer ledger preview (the backend does the real check).
+  // "before" = customer's balance without this sale. When editing, the current balance already
   // includes this sale's old unpaid part, so take it out first. It can be negative when this
-  // bill was already paid later from the khata.
+  // bill was already paid later from the ledger.
   const oldUnpaid = isEdit ? Number(sale.total_amount) - Number(sale.paid_amount) : 0;
   const before = selectedCustomer ? Number(selectedCustomer.balance || 0) - oldUnpaid : 0;
   const roundedTotal = Math.round(totalAmount * 100) / 100;
   const udhaarAfter = Math.round((before + roundedTotal - paid) * 100) / 100;
-  // Paying more than this would make the khata go below zero (advance is not allowed)
+  // Paying more than this would make the ledger go below zero (advance is not allowed)
   const maxPaid = Math.max(0, Math.min(roundedTotal, Math.round((before + roundedTotal) * 100) / 100));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const keys = items.map((i) => stockKey(i.cylinder_size_id, i.regulator_number));
+    const keys = items.map((i) => `${stockKey(i.cylinder_size_id, i.regulator_number)}-${i.sale_for}`);
     if (new Set(keys).size !== keys.length) {
-      toast.error('Same cylinder size and regulator is added twice. Increase the quantity instead.');
+      toast.error('Same cylinder, regulator and Home/Shop is added twice. Increase the quantity instead.');
+      return;
+    }
+    const productIds = productRows.filter((r) => r.product_id).map((r) => Number(r.product_id));
+    if (new Set(productIds).size !== productIds.length) {
+      toast.error('The same product is added twice. Increase the quantity instead.');
       return;
     }
     if (items.some((i) => Number(i.empty_returned) > Number(i.quantity))) {
@@ -161,7 +231,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
       return;
     }
     if (paid > maxPaid) {
-      toast.error(`Customer khata allows at most ${formatCurrency(maxPaid)} now. This bill is already paid from the khata.`);
+      toast.error(`Customer ledger allows at most ${formatCurrency(maxPaid)} now. Part of this bill is already paid from the ledger.`);
       return;
     }
 
@@ -171,11 +241,16 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
       items: items.map((i) => ({
         cylinder_size_id: Number(i.cylinder_size_id),
         regulator_number: Number(i.regulator_number),
+        sale_for: i.sale_for,
         quantity: Number(i.quantity),
         rate_type: i.rate_type,
         rate: Number(i.rate),
         empty_returned: Number(i.empty_returned) || 0,
+        // Record only: which cylinder the customer gave (not sent = same as sold)
+        empty_cylinder_size_id: Number(i.empty_returned) > 0 && i.empty_cylinder_size_id ? Number(i.empty_cylinder_size_id) : null,
+        empty_regulator_number: Number(i.empty_returned) > 0 && i.empty_cylinder_size_id ? Number(i.empty_regulator_number || i.regulator_number) : null,
       })),
+      products: productPayload(productRows),
       paid_amount: paid,
       reference_no: form.reference_no || null,
     };
@@ -187,14 +262,16 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
 
     setSaving(true);
     try {
+      let newSaleId = null;
       if (isEdit) {
         await cylinderSaleAPI.update(sale.id, data);
-        toast.success('Sale updated. Stock and customer khata adjusted.');
+        toast.success('Sale updated. Stock and customer ledger adjusted.');
       } else {
         const res = await cylinderSaleAPI.create(data);
         toast.success(`Sale ${res.data.sale.invoice_number} saved.`);
+        newSaleId = res.data.sale.id;
       }
-      onSaved();
+      onSaved(newSaleId);
     } catch {
       // e.g. "only 2 filled cylinder(s) in this branch" — shown by interceptor
     } finally {
@@ -235,7 +312,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
               </div>
               <div className="col-span-2 md:col-span-1">
                 <label className={labelClass}>Customer</label>
-                <select required disabled={isEdit} value={form.customer_id} onChange={(e) => setField('customer_id', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                <select required disabled={isEdit} value={form.customer_id} onChange={(e) => handleCustomerChange(e.target.value)} className={`${inputClass} cursor-pointer`}>
                   <option value="">Select customer</option>
                   {customerOptions.map((c) => (
                     <option key={c.id} value={c.id}>{c.name} · {c.phone}</option>
@@ -251,28 +328,69 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                 <input type="text" placeholder="Optional" value={form.description} onChange={(e) => setField('description', e.target.value)} className={inputClass} />
               </div>
             </div>
+
+            {/* One short line about the selected customer: balance, pending empties, important note */}
             {selectedCustomer && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 -mt-2">
-                {selectedCustomer.type === 'commercial' ? 'Commercial' : 'Domestic'} customer · current udhaar{' '}
-                <strong className={Number(selectedCustomer.balance) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
-                  {formatCurrency(Number(selectedCustomer.balance || 0))}
-                </strong>
-              </p>
+              <div className="-mt-2 text-xs text-slate-500 dark:text-slate-400 space-y-0.5">
+                <p>
+                  Balance:{' '}
+                  <strong className={Number(selectedCustomer.balance) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                    {formatCurrency(Number(selectedCustomer.balance || 0))}
+                  </strong>
+                  {' · '}Pending empty:{' '}
+                  {customerPendingTotal === 0 ? (
+                    <strong className="text-emerald-600 dark:text-emerald-400">None</strong>
+                  ) : (
+                    <strong className="text-amber-600 dark:text-amber-400">
+                      {customerPending.map((p) => `${p.pending} × ${p.cylinder_size} reg ${p.regulator_number}`).join(', ')}
+                    </strong>
+                  )}
+                </p>
+                {/* Last purchase: what they took, at what rate, and the bill */}
+                <p>
+                  Last purchase:{' '}
+                  {lastSale === undefined ? (
+                    <span>loading...</span>
+                  ) : lastSale ? (
+                    <>
+                      <strong className="text-slate-700 dark:text-slate-200">{lastSale.sale_date}</strong>
+                      {' '}({lastSale.invoice_number}) ·{' '}
+                      {lastSale.items.map((i) => (
+                        `${i.quantity} × ${i.cylinder_size?.name} reg ${i.regulator_number} @ ${formatCurrency(Number(i.rate))}/${i.rate_type === 'per_kg' ? 'kg' : 'cyl'}`
+                      )).join(', ')}
+                      {' '}· Bill <strong className="text-slate-700 dark:text-slate-200">{formatCurrency(Number(lastSale.total_amount))}</strong>
+                    </>
+                  ) : (
+                    <span>first purchase</span>
+                  )}
+                </p>
+                {/* From the customer's last cylinder sale */}
+                {(selectedCustomer.uses_ours?.length > 0 || selectedCustomer.gave_us?.length > 0) && (
+                  <p>
+                    Uses ours: <strong className="text-slate-700 dark:text-slate-200">{cylinderList(selectedCustomer.uses_ours) || 'none'}</strong>
+                    {' · '}Gave us: <strong className="text-slate-700 dark:text-slate-200">{cylinderList(selectedCustomer.gave_us) || 'none'}</strong>
+                  </p>
+                )}
+                {selectedCustomer.notes && (
+                  <p className="text-amber-700 dark:text-amber-400">Note: {selectedCustomer.notes}</p>
+                )}
+              </div>
             )}
 
             {/* Items */}
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className={labelClass}>Cylinders sold</span>
-                <button type="button" onClick={() => setItems((list) => [...list, { ...emptyItem }])}
+                <button type="button" onClick={() => setItems((list) => [...list, { ...emptyItem, sale_for: defaultSaleFor(selectedCustomer) }])}
                   className="flex items-center gap-1 text-xs font-bold text-[#9B1C1C] dark:text-red-400 hover:underline cursor-pointer">
                   <FaPlus size={10} /> Add row
                 </button>
               </div>
 
               <div className="hidden md:grid grid-cols-12 gap-2 mb-1 px-1">
-                <span className={`${colLabel} col-span-3`}>Cylinder</span>
+                <span className={`${colLabel} col-span-2`}>Cylinder</span>
                 <span className={`${colLabel} col-span-1`}>Reg</span>
+                <span className={`${colLabel} col-span-1`}>For</span>
                 <span className={`${colLabel} col-span-1`}>Qty</span>
                 <span className={`${colLabel} col-span-2`}>Rate type</span>
                 <span className={`${colLabel} col-span-2`}>Rate</span>
@@ -283,13 +401,17 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
               <div className="space-y-2">
                 {items.map((item, index) => {
                   const available = item.cylinder_size_id ? stock[stockKey(item.cylinder_size_id, item.regulator_number)] ?? 0 : null;
-                  const short = available !== null && Number(item.quantity) > available;
+                  // Home and shop rows of the same size + reg take from the same stock, so compare their total
+                  const sameStockQty = items
+                    .filter((i) => stockKey(i.cylinder_size_id, i.regulator_number) === stockKey(item.cylinder_size_id, item.regulator_number))
+                    .reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
+                  const short = available !== null && sameStockQty > available;
                   return (
                     <div key={index}>
                       <div className="grid grid-cols-12 gap-2 items-center">
                         <select required value={item.cylinder_size_id} onChange={(e) => setItem(index, 'cylinder_size_id', e.target.value)}
-                          className={`${inputClass} !mt-0 col-span-3 cursor-pointer`}>
-                          <option value="">Size</option>
+                          className={`${inputClass} !mt-0 col-span-2 cursor-pointer`}>
+                          <option value="">Weight</option>
                           {sizeOptions.map((s) => (
                             <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
                           ))}
@@ -298,6 +420,11 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                           className={`${inputClass} !mt-0 col-span-1 cursor-pointer !px-1`}>
                           <option value={20}>20</option>
                           <option value={22}>22</option>
+                        </select>
+                        <select value={item.sale_for} onChange={(e) => setItem(index, 'sale_for', e.target.value)}
+                          className={`${inputClass} !mt-0 col-span-1 cursor-pointer !px-1 !text-xs`} title="This cylinder is for home or shop">
+                          <option value="home">Home</option>
+                          <option value="shop">Shop</option>
                         </select>
                         <input type="number" required min="1" value={item.quantity} onChange={(e) => setItem(index, 'quantity', e.target.value)}
                           className={`${inputClass} !mt-0 col-span-1 !px-2`} title="Quantity" />
@@ -318,11 +445,33 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                           <FaTrash size={12} />
                         </button>
                       </div>
-                      {available !== null && (
-                        <p className={`text-[11px] mt-0.5 ml-1 ${short ? 'text-red-500 font-bold' : 'text-slate-400'}`}>
-                          In stock: {available} filled{short ? ' — not enough' : ''}
-                        </p>
-                      )}
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-0.5 ml-1">
+                        {available !== null && (
+                          <p className={`text-[11px] ${short ? 'text-red-500 font-bold' : 'text-slate-400'}`}>
+                            In stock: {available} filled{short ? ' — not enough' : ''}
+                          </p>
+                        )}
+                        {/* Which cylinder the customer gave us (record only) */}
+                        {Number(item.empty_returned) > 0 && (
+                          <label className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                            Customer gave:
+                            <select value={item.empty_cylinder_size_id} onChange={(e) => setItem(index, 'empty_cylinder_size_id', e.target.value)}
+                              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-0.5 text-[11px] cursor-pointer">
+                              <option value="">Same as sold</option>
+                              {sizes.map((s) => (
+                                <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
+                              ))}
+                            </select>
+                            {item.empty_cylinder_size_id && (
+                              <select value={item.empty_regulator_number || item.regulator_number} onChange={(e) => setItem(index, 'empty_regulator_number', e.target.value)}
+                                className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-0.5 text-[11px] cursor-pointer">
+                                <option value={20}>reg 20</option>
+                                <option value={22}>reg 22</option>
+                              </select>
+                            )}
+                          </label>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -330,9 +479,19 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
 
               <div className="mt-3 flex justify-end gap-6 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
                 <span>Cylinders: <strong>{totalQty}</strong></span>
-                <span>Pending empty: <strong className={pendingEmpties > 0 ? 'text-amber-600 dark:text-amber-400' : ''}>{pendingEmpties}</strong></span>
-                <span>Bill: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(totalAmount)}</strong></span>
+                <span>Pending from this sale: <strong className={pendingEmpties > 0 ? 'text-amber-600 dark:text-amber-400' : ''}>{pendingEmpties}</strong></span>
+                <span>Cylinders total: <strong>{formatCurrency(cylindersTotal)}</strong></span>
               </div>
+            </div>
+
+            {/* Products bought with the cylinders (optional) */}
+            <SaleProductsSection branchId={form.branch_id} rows={productRows} setRows={setProductRows} originalRows={originalProductRows} />
+
+            <div className="text-right text-lg">
+              {productsTotal > 0 && (
+                <span className="text-sm text-slate-500 mr-3">Cylinders {formatCurrency(cylindersTotal)} + Products {formatCurrency(productsTotal)} =</span>
+              )}
+              Bill: <strong className="text-[#9B1C1C] dark:text-red-400">{formatCurrency(totalAmount)}</strong>
             </div>
 
             {/* Payment at sale */}
@@ -349,7 +508,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                   </button>
                 </div>
                 {maxPaid < roundedTotal && (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">Max: {formatCurrency(maxPaid)} (rest already paid from khata)</p>
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">Max: {formatCurrency(maxPaid)} (rest already paid from ledger)</p>
                 )}
               </div>
               <div>
@@ -366,7 +525,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                   onChange={(e) => setField('reference_no', e.target.value)} className={inputClass} />
               </div>
               <div className="text-sm text-right pb-2">
-                Customer udhaar after save:{' '}
+                Customer balance after save:{' '}
                 <strong className={udhaarAfter > 0 ? 'text-rose-600 dark:text-rose-400' : udhaarAfter < 0 ? 'text-red-600' : 'text-emerald-600 dark:text-emerald-400'}>
                   {formatCurrency(udhaarAfter)}
                 </strong>

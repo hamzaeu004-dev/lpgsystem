@@ -18,14 +18,30 @@ import {
   FaChevronLeft,
   FaChevronDown,
   FaFire,
-  FaTruck
+  FaTruck,
+  FaBoxOpen,
+  FaUserShield
 } from 'react-icons/fa';
+import { canOpen } from '../../utils/permissions';
 
 const Sidebar = ({ isOpen, setIsOpen }) => {
   const location = useLocation();
 
-  const menuItems = [
+  // Order = daily work first: selling (sales + customers), buying (purchase + suppliers),
+  // stock and expenses, then setup and reports
+  const allMenuItems = [
     { path: '/dashboard', label: 'Dashboard', icon: <FaHome /> },
+
+    // Selling
+    {
+      path: '/sales',
+      label: 'Sales & Billing',
+      icon: <FaShoppingCart />,
+      children: SALES_CATEGORIES.map((c) => ({ path: c.path, label: c.label }))
+    },
+    { path: '/customers', label: 'Customers', icon: <FaUsers /> },
+
+    // Buying
     {
       path: '/purchase',
       label: 'Purchase',
@@ -33,20 +49,24 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
       children: PURCHASE_CATEGORIES.map((c) => ({ path: c.path, label: c.label }))
     },
     { path: '/suppliers', label: 'Suppliers', icon: <FaTruck /> },
+
+    // Stock and money out
+    { path: '/cylinders', label: 'Assets & Stock', icon: <FaGasPump /> },
+    { path: '/products', label: 'Products', icon: <FaBoxOpen /> },
     { path: '/expense', label: 'Expense', icon: <FaWallet /> },
-    {
-      path: '/sales',
-      label: 'Sales & Billing',
-      icon: <FaShoppingCart />,
-      children: SALES_CATEGORIES.map((c) => ({ path: c.path, label: c.label }))
-    },
+
+    // Setup, other and reports
+    { path: '/shops', label: 'Branches', icon: <FaStore /> },
     { path: '/committee-collection', label: 'Committee Collection', icon: <FaHandHoldingUsd /> },
-    { path: '/shops', label: 'Shops & Outlets', icon: <FaStore /> },
-    { path: '/customers', label: 'Customers', icon: <FaUsers /> },
-    { path: '/cylinders', label: 'Cylinder Logistics', icon: <FaGasPump /> },
     { path: '/reports', label: 'Reports', icon: <FaChartPie /> },
+    { path: '/users', label: 'Users & Roles', icon: <FaUserShield /> },
     { path: '/settings', label: 'Settings', icon: <FaCog /> },
   ];
+
+  // Only the pages this user's role may open; a parent stays if any of its sub-pages is allowed
+  const menuItems = allMenuItems
+    .map((item) => (item.children ? { ...item, children: item.children.filter((c) => canOpen(c.path)) } : item))
+    .filter((item) => (item.children ? item.children.length > 0 : canOpen(item.path)));
 
   const inSection = (path) => location.pathname === path || location.pathname.startsWith(`${path}/`);
 

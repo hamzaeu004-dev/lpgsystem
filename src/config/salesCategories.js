@@ -12,12 +12,6 @@ const SALES_CATEGORIES = [
     label: 'Gas Sale',
     path: '/sales/gas',
     description: 'Loose gas sold by kg, walk-in or customer'
-  },
-  {
-    id: 'usage',
-    label: 'Cylinder Usage',
-    path: '/sales/usage',
-    description: 'Shop cylinders emptied for loose gas'
   }
 ];
 
