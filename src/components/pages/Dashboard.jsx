@@ -7,7 +7,6 @@ import {
   FaChartLine,
   FaCheckCircle,
   FaExclamationCircle,
-  FaGasPump,
   FaHandHoldingUsd,
   FaPlus,
   FaReceipt,
@@ -15,13 +14,14 @@ import {
   FaShoppingCart,
   FaTruck,
   FaUsers,
-  FaWallet,
-  FaArrowRight
+  FaWallet
 } from 'react-icons/fa';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useTheme } from '../../context/ThemeContext';
 import { reportsAPI } from '../../features/reports/reportsAPI';
-import { Badge, EmptyState, Panel, StatCard, fmt, tdCls, thCls } from '../common/ui';
+import { EmptyState, Panel, StatCard, fmt } from '../common/ui';
+import { PAYMENT_METHODS } from '../../utils/constants';
+import DayBookSection from '../dayBook/DayBookSection';
 
 const PERIODS = {
   today: { label: 'Today', chartHint: 'Last 7 days' },
@@ -35,8 +35,6 @@ const SERIES = [
   { key: 'expenses', label: 'Expenses', color: '#f59e0b' },
 ];
 
-const TYPE_BADGE = { Sale: 'emerald', 'Gas Sale': 'emerald', Purchase: 'blue', Expense: 'amber' };
-const TYPE_ROUTE = { Sale: '/sales/cylinder', 'Gas Sale': '/sales/gas', Purchase: '/purchase', Expense: '/expense' };
 
 const compact = (n) => {
   const abs = Math.abs(n);
@@ -56,6 +54,7 @@ const Dashboard = () => {
 
   const [period, setPeriod] = useState('month');
   const [branchId, setBranchId] = useState('');
+  const [receivedFilter, setReceivedFilter] = useState('all'); // 'all' | 'cash' | 'online'
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -81,10 +80,15 @@ const Dashboard = () => {
   const owed = data?.owed || {};
   const stock = data?.stock || {};
   const chart = data?.chart || [];
-  const recent = data?.recent || [];
   const net = Number(totals.net || 0);
   // Until the first load finishes show "…" instead of a misleading Rs 0
   const money = (value) => (data ? fmt(value) : '…');
+  // Gas weight line on the Sales and Purchases cards
+  const gasKg = (label, kg) => (
+    <p className="text-sm font-bold mt-1.5 text-slate-700 dark:text-slate-200 tabular-nums">
+      {label}: {data ? `${Number(kg || 0).toLocaleString('en-PK', { maximumFractionDigits: 3 })} kg` : '…'}
+    </p>
+  );
   const hasChartData = chart.some((c) => c.sales || c.purchases || c.expenses);
 
   // Where our cylinders are right now
@@ -100,6 +104,22 @@ const Dashboard = () => {
     { label: 'gas', count: can('gas-purchases.price') ? Number(data?.counts?.pending_price_gas || 0) : 0, to: '/purchase/lpg' },
     { label: 'cylinder', count: can('cylinder-purchases.price') ? Number(data?.counts?.pending_price_cylinder || 0) : 0, to: '/purchase/cylinders' },
   ].filter((p) => p.count > 0);
+
+  // Money received: all, only cash, or only online (everything that is not cash)
+  const received = totals.received_by_method || {};
+  const cashReceived = Number(received.cash || 0);
+  const onlineReceived = Number(totals.received || 0) - cashReceived;
+  const receivedView = {
+    all: { label: 'All', value: totals.received, hint: `Cash ${fmt(cashReceived)} · Online ${fmt(onlineReceived)}` },
+    cash: { label: 'Cash', value: cashReceived, hint: `Cash in ${cfg.label.toLowerCase()}` },
+    online: {
+      label: 'Online',
+      value: onlineReceived,
+      hint: PAYMENT_METHODS.filter((m) => m.value !== 'cash' && received[m.value])
+        .map((m) => `${m.label} ${fmt(received[m.value])}`)
+        .join(' · ') || 'No online payment',
+    },
+  };
 
   const gridStroke = isDark ? '#1f2937' : '#e2e8f0';
   const axisColor = isDark ? '#64748b' : '#94a3b8';
@@ -127,6 +147,11 @@ const Dashboard = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* A customer with a balance who came only to pay */}
+          {can('customers.view') && can('customer-payments.create') && (<button onClick={() => navigate('/customers?receive=1')}
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm whitespace-nowrap cursor-pointer">
+            <FaHandHoldingUsd /> Receive Payment
+          </button>)}
           {can('expenses.create') && (<button onClick={() => navigate('/expense')}
             className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold text-xs shadow-sm whitespace-nowrap cursor-pointer">
             <FaWallet /> Add Expense
@@ -156,7 +181,7 @@ const Dashboard = () => {
       {/* Period + branch */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="grid grid-cols-3 sm:inline-flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60">
+          <div className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60">
             {Object.entries(PERIODS).map(([id, p]) => (
               <button key={id} onClick={() => setPeriod(id)}
                 className={`px-4 py-2 text-xs font-bold rounded-lg whitespace-nowrap cursor-pointer ${period === id ? 'bg-[#9B1C1C] text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'}`}>
@@ -165,7 +190,7 @@ const Dashboard = () => {
             ))}
           </div>
           <select value={branchId} onChange={(e) => setBranchId(e.target.value)}
-            className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
+            className="w-full sm:w-auto px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
             <option value="">All branches</option>
             {shops.map((s) => (
               <option key={s.id} value={s.id}>{s.name}</option>
@@ -178,11 +203,15 @@ const Dashboard = () => {
       </div>
 
       {/* Money for the period */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <StatCard to="/sales" icon={FaShoppingCart} tone="emerald" label="Sales" value={money(totals.sales)}
-          hint={`${totals.sales_count || 0} bills · gas ${fmt(totals.gas_sales)}`} />
+          hint={`${totals.sales_count || 0} bills · loose gas ${fmt(totals.gas_sales)}`}>
+          {gasKg('Gas sold', totals.sales_kg)}
+        </StatCard>
         <StatCard to="/purchase" icon={FaShoppingBag} tone="blue" label="Purchases" value={money(totals.purchases)}
-          hint={`${totals.purchases_count || 0} invoices`} />
+          hint={`${totals.purchases_count || 0} invoices`}>
+          {gasKg('Gas bought', totals.purchases_kg)}
+        </StatCard>
         <StatCard to="/expense" icon={FaWallet} tone="amber" label="Expenses" value={money(totals.expenses)}
           hint={`${totals.expenses_count || 0} entries`} />
         <StatCard
@@ -193,6 +222,28 @@ const Dashboard = () => {
           valueClass={net < 0 ? 'text-rose-600 dark:text-rose-400' : undefined}
           hint="Sales − purchases − expenses"
         />
+      </div>
+
+      {/* What is owed now */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <StatCard to="/customers" icon={FaReceipt} tone="rose" label="Customers owe us" value={money(owed.receivable)}
+          hint={`${stock.pending_empties || 0} empty cylinders not returned`} />
+        <StatCard to="/suppliers" icon={FaTruck} tone="blue" label="We owe suppliers" value={money(owed.payable)} hint="Supplier ledger" />
+        <StatCard icon={FaHandHoldingUsd} tone="emerald" label="Money received" value={money(receivedView[receivedFilter].value)}
+          hint={data ? receivedView[receivedFilter].hint : undefined}>
+          <div className="inline-flex gap-0.5 mt-2 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
+            {Object.entries(receivedView).map(([id, v]) => (
+              <button key={id} type="button" onClick={() => setReceivedFilter(id)} aria-pressed={receivedFilter === id}
+                className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
+                  receivedFilter === id ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}>
+                {v.label}
+              </button>
+            ))}
+          </div>
+        </StatCard>
+        <StatCard to="/customers" icon={FaUsers} tone="indigo" label="Customers" value={data ? data.counts.customers : "…"}
+          hint={`${data?.counts?.branches ?? 0} branches`} />
       </div>
 
       {/* Charts */}
@@ -274,58 +325,8 @@ const Dashboard = () => {
         </Panel>
       </div>
 
-      {/* What is owed now */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard to="/customers" icon={FaReceipt} tone="rose" label="Customers owe us" value={money(owed.receivable)}
-          hint={`${stock.pending_empties || 0} empty cylinders not returned`} />
-        <StatCard to="/suppliers" icon={FaTruck} tone="blue" label="We owe suppliers" value={money(owed.payable)} hint="Supplier ledger" />
-        <StatCard icon={FaHandHoldingUsd} tone="emerald" label="Money received" value={money(totals.received)} hint={`In ${cfg.label.toLowerCase()}`} />
-        <StatCard to="/customers" icon={FaUsers} tone="indigo" label="Customers" value={data ? data.counts.customers : "…"}
-          hint={`${data?.counts?.branches ?? 0} branches`} />
-      </div>
-
-      {/* Recent activity */}
-      <Panel title="Recent activity" subtitle="Latest sales, purchases and expenses" bodyClass="">
-        {recent.length === 0 ? (
-          <EmptyState icon={FaGasPump} title="Nothing recorded yet" text="New sales, purchases and expenses will appear here." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 uppercase text-[10px] tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className={thCls}>Reference</th>
-                  <th className={thCls}>Type</th>
-                  <th className={thCls}>Party</th>
-                  <th className={`${thCls} hidden sm:table-cell`}>Date</th>
-                  <th className={`${thCls} text-right`}>Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {recent.map((x, i) => {
-                  const isSale = x.kind === 'Sale' || x.kind === 'Gas Sale';
-                  return (
-                    <tr key={`${x.kind}-${x.ref}-${i}`} onClick={() => navigate(TYPE_ROUTE[x.kind])}
-                      className="cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className={`${tdCls} font-mono font-bold text-slate-900 dark:text-white`}>{x.ref}</td>
-                      <td className={tdCls}><Badge tone={TYPE_BADGE[x.kind]}>{x.kind}</Badge></td>
-                      <td className={`${tdCls} font-semibold text-slate-900 dark:text-white max-w-[200px] truncate`}>{x.party || '-'}</td>
-                      <td className={`${tdCls} hidden sm:table-cell text-slate-500 tabular-nums`}>{x.date}</td>
-                      <td className={`${tdCls} text-right font-black tabular-nums ${isSale ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
-                        {isSale ? '+' : '−'}{fmt(x.amount)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-              <Link to="/reports" className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#9B1C1C] dark:text-red-300 hover:underline">
-                Open reports <FaArrowRight className="text-[9px]" />
-              </Link>
-            </div>
-          </div>
-        )}
-      </Panel>
+      {/* Day Book: branch closes the day, manager approves (replaces the old recent activity list) */}
+      {canAny('day-book.view', 'day-book.close', 'day-book.approve') && <DayBookSection />}
     </div>
   );
 };

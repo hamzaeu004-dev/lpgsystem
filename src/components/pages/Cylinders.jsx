@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import ExcelButton from '../common/ExcelButton';
+import { downloadExcel, xNum, xText, fileDate } from '../../utils/excel';
 import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaGasPump, FaPlus, FaTimes, FaEdit, FaTrash, FaPowerOff, FaBoxes, FaWarehouse } from 'react-icons/fa';
+import { FaGasPump, FaPlus, FaTimes, FaEdit, FaTrash, FaPowerOff, FaBoxes, FaWarehouse, FaExchangeAlt } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { formatCurrency } from '../../utils/helpers';
 import {
@@ -14,6 +17,10 @@ import {
   fetchStock,
   saveOpeningStock,
 } from '../../features/cylinders/cylinderSlice';
+import CardTable from '../common/CardTable';
+import TransferForm from '../stock/TransferForm';
+import TransferList from '../stock/TransferList';
+import { notifyTransferChanged, stockTransferAPI, transferLabel } from '../../features/stockTransfers/stockTransferAPI';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7]';
@@ -21,18 +28,21 @@ const labelClass = 'text-xs font-bold text-slate-700 dark:text-slate-300 upperca
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
 
+const emptyStockFilter = { size: '', regulator: '', condition: '' }; // '' = all
+const filterClass =
+  'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white cursor-pointer';
 const emptyOpeningRow = { cylinder_size_id: '', regulator_number: 22, filled_quantity: 0, empty_quantity: 0 };
 
 // Shared modal frame
 const Modal = ({ title, onClose, children }) =>
   createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+          className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
         >
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <h3 className="text-xl font-bold">{title}</h3>
@@ -53,9 +63,12 @@ const Modal = ({ title, onClose, children }) =>
 const Cylinders = () => {
   const dispatch = useDispatch();
   const { shops } = useSelector((state) => state.shops);
-  const { sizes, stocks, stockSummary, loadingSizes, loadingStock } = useSelector((state) => state.cylinders);
+  const { sizes, stocks, loadingSizes, loadingStock } = useSelector((state) => state.cylinders);
 
-  const [tab, setTab] = useState('stock'); // 'stock' | 'sizes'
+  // 'stock' | 'transfers' | 'sizes' (in the URL, so the bell can open /cylinders?tab=transfers)
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = ['transfers', 'sizes'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'stock';
+  const setTab = (key) => setSearchParams(key === 'stock' ? {} : { tab: key }, { replace: true });
   const [branchFilter, setBranchFilter] = useState(''); // '' = all branches
 
   // Size modal
@@ -79,7 +92,97 @@ const Cylinders = () => {
     dispatch(fetchStock(branchFilter));
   }, [dispatch, branchFilter]);
 
+  // Transfers between branches (same branch filter)
+  const [transferData, setTransferData] = useState(null); // { transfers, branches }
+  const [transferOpen, setTransferOpen] = useState(false);
+  const loadTransfers = useCallback(() => {
+    let active = true;
+    stockTransferAPI.getAll(branchFilter ? { branch_id: branchFilter } : {})
+      .then((res) => active && setTransferData(res.data))
+      .catch(() => active && setTransferData((d) => d || { transfers: [], branches: [] }));
+    return () => {
+      active = false;
+    };
+  }, [branchFilter]);
+
+  useEffect(() => loadTransfers(), [loadTransfers, tab]);
+
+  const afterTransfer = () => {
+    loadTransfers();
+    dispatch(fetchStock(branchFilter));
+    notifyTransferChanged();
+  };
+
+  const transfers = transferData?.transfers;
+  const branches = transferData?.branches || [];
+  const onTheWay = (transfers || []).filter((t) => t.status === 'sent').reduce((sum, t) => sum + t.quantity, 0);
+
+  // Stock filters (done in the browser; cards and Excel follow them)
+  const [stockFilter, setStockFilter] = useState(emptyStockFilter);
+  const { size: sizeFilter, regulator, condition } = stockFilter;
+  const showFilled = condition !== 'empty';
+  const showEmpty = condition !== 'filled';
+  const visibleStocks = stocks.filter(
+    (s) =>
+      (!sizeFilter || s.cylinder_size_id === Number(sizeFilter)) &&
+      (!regulator || s.regulator_number === Number(regulator)) &&
+      (!condition || s[`${condition}_quantity`] > 0)
+  );
+  const sumOf = (key) => visibleStocks.reduce((sum, s) => sum + Number(s[key] || 0), 0);
+  const totals = {
+    filled: showFilled ? sumOf('filled_quantity') : 0,
+    empty: showEmpty ? sumOf('empty_quantity') : 0,
+    filledValue: showFilled ? sumOf('filled_value') : 0,
+    emptyValue: showEmpty ? sumOf('empty_value') : 0,
+  };
+  const isFiltered = Boolean(sizeFilter || regulator || condition);
+
   const activeSizes = sizes.filter((s) => s.status);
+
+  // Download the open tab (stock, transfers or cylinder sizes) as Excel
+  const exportExcel = () =>
+    tab === 'transfers'
+      ? downloadExcel(`cylinder-transfers-${fileDate()}`, [{
+        name: 'Transfers',
+        columns: [
+          xText('Date', (t) => new Date(t.created_at).toLocaleString('en-GB')),
+          xText('From', (t) => t.from_branch?.name),
+          xText('To', (t) => t.to_branch?.name),
+          xText('Cylinders', transferLabel),
+          xNum('Quantity', (t) => t.quantity),
+          xText('Status', (t) => (t.status === 'sent' ? 'on the way' : t.status)),
+          xText('Sent by', (t) => t.creator?.name),
+          xText('Note', (t) => t.note),
+        ],
+        rows: transfers || [],
+      }])
+      : tab === 'stock'
+      ? downloadExcel(`stock-${fileDate()}`, [{
+        name: 'Stock',
+        columns: [
+          xText('Branch', (s) => s.branch),
+          xText('Cylinder', (s) => `${s.cylinder_size} (${Number(s.weight)} kg)`),
+          xText('Regulator', (s) => s.regulator_number),
+          ...(showFilled ? [xNum('Filled', (s) => Number(s.filled_quantity))] : []),
+          ...(showEmpty ? [xNum('Empty', (s) => Number(s.empty_quantity))] : []),
+          ...(condition ? [] : [xNum('Total', (s) => Number(s.total_cylinders))]),
+          ...(showFilled ? [xNum('Filled value', (s) => Number(s.filled_value || 0))] : []),
+          ...(showEmpty ? [xNum('Empty value', (s) => Number(s.empty_value || 0))] : []),
+          ...(condition ? [] : [xNum('Total value', (s) => Number(s.total_value || 0))]),
+        ],
+        rows: visibleStocks,
+      }])
+      : downloadExcel(`cylinder-weights-${fileDate()}`, [{
+        name: 'Cylinder Weights',
+        columns: [
+          xText('Name', (z) => z.name),
+          xNum('Gas weight (kg)', (z) => Number(z.weight)),
+          xNum('Empty value', (z) => Number(z.empty_value || 0)),
+          xNum('Filled value', (z) => Number(z.filled_value || 0)),
+          xText('Status', (z) => (z.status ? 'Active' : 'Inactive')),
+        ],
+        rows: sizes,
+      }]);
 
   // ---------- Size actions ----------
   const openAddSize = () => {
@@ -112,10 +215,10 @@ const Cylinders = () => {
     try {
       if (editingSize) {
         await dispatch(updateSize({ id: editingSize.id, data: sizeData() })).unwrap();
-        toast.success('Cylinder size updated.');
+        toast.success('Cylinder weight updated.');
       } else {
         await dispatch(createSize(sizeData())).unwrap();
-        toast.success('Cylinder size added.');
+        toast.success('Cylinder weight added.');
       }
       setSizeModalOpen(false);
       dispatch(fetchStock(branchFilter)); // stock value uses the size values
@@ -129,19 +232,19 @@ const Cylinders = () => {
   const handleToggleSize = async (size) => {
     try {
       await dispatch(updateSize({ id: size.id, data: { status: !size.status } })).unwrap();
-      toast.success(size.status ? 'Size deactivated.' : 'Size activated.');
+      toast.success(size.status ? 'Cylinder weight deactivated.' : 'Cylinder weight activated.');
     } catch {
       // shown by interceptor
     }
   };
 
   const handleDeleteSize = async (size) => {
-    if (!window.confirm(`Delete cylinder size "${size.name}"?`)) return;
+    if (!window.confirm(`Delete cylinder weight "${size.name}"?`)) return;
     try {
       await dispatch(deleteSize(size.id)).unwrap();
-      toast.success('Cylinder size deleted.');
+      toast.success('Cylinder weight deleted.');
     } catch {
-      // e.g. "This cylinder size is used in stock..." — shown by interceptor
+      // e.g. "This cylinder weight is used in stock..." — shown by interceptor
     }
   };
 
@@ -195,7 +298,15 @@ const Cylinders = () => {
           </p>
         </div>
 
-        {tab === 'stock' ? (
+        <div className="page-actions">
+        <ExcelButton onExport={exportExcel} count={{ stock: visibleStocks.length, transfers: transfers?.length || 0, sizes: sizes.length }[tab]} />
+        {tab !== 'sizes' && branches.length > 1 && can('stock.transfer') && (
+          <button onClick={() => setTransferOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer whitespace-nowrap">
+            <FaExchangeAlt size={12} /> Transfer
+          </button>
+        )}
+        {tab !== 'sizes' ? (
           can('stock.create') && (<button onClick={openOpeningStock} className="btn-primary flex items-center space-x-2 text-sm cursor-pointer shrink-0">
             <FaPlus size={12} />
             <span>Opening Stock</span>
@@ -203,16 +314,18 @@ const Cylinders = () => {
         ) : (
           can('stock.create') && (<button onClick={openAddSize} className="btn-primary flex items-center space-x-2 text-sm cursor-pointer shrink-0">
             <FaPlus size={12} />
-            <span>Add Cylinder Size</span>
+            <span>Add Cylinder Weight</span>
           </button>)
         )}
+        </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {[
           { key: 'stock', label: 'Stock', icon: FaWarehouse },
-          { key: 'sizes', label: 'Cylinder Sizes', icon: FaBoxes },
+          { key: 'transfers', label: 'Transfers', icon: FaExchangeAlt },
+          { key: 'sizes', label: 'Cylinder Weights', icon: FaBoxes },
         ].map(({ key, label, icon: Icon }) => (
           <button
             key={key}
@@ -229,77 +342,109 @@ const Cylinders = () => {
       </div>
 
       {/* ---------- STOCK TAB ---------- */}
+      {tab !== 'sizes' && (
+        <div className="filter-bar flex flex-wrap items-center gap-3">
+          <select value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)} title="Branch" className={filterClass}>
+            <option value="">All Branches</option>
+            {shops.map((shop) => (
+              <option key={shop.id} value={shop.id}>{shop.name}</option>
+            ))}
+          </select>
+          {tab === 'stock' && (
+            <>
+              <select value={sizeFilter} onChange={(e) => setStockFilter({ ...stockFilter, size: e.target.value })} title="Weight" className={filterClass}>
+                <option value="">All weights</option>
+                {sizes.map((z) => (
+                  <option key={z.id} value={z.id}>{z.name} ({Number(z.weight)} kg)</option>
+                ))}
+              </select>
+              <select value={regulator} onChange={(e) => setStockFilter({ ...stockFilter, regulator: e.target.value })} title="Regulator" className={filterClass}>
+                <option value="">All regulators</option>
+                <option value="20">Regulator 20</option>
+                <option value="22">Regulator 22</option>
+              </select>
+              <select value={condition} onChange={(e) => setStockFilter({ ...stockFilter, condition: e.target.value })} title="Filled / empty" className={filterClass}>
+                <option value="">Filled and empty</option>
+                <option value="filled">Filled only</option>
+                <option value="empty">Empty only</option>
+              </select>
+              {isFiltered && (
+                <button onClick={() => setStockFilter(emptyStockFilter)} className="text-sm font-bold text-[#9B1C1C] dark:text-red-400 hover:underline cursor-pointer">
+                  Clear
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'transfers' && <TransferList transfers={transfers} onChanged={afterTransfer} />}
+
       {tab === 'stock' && (
         <>
-          <div className="flex items-center gap-3">
-            <label className={labelClass}>Branch</label>
-            <select
-              value={branchFilter}
-              onChange={(e) => setBranchFilter(e.target.value)}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white cursor-pointer"
-            >
-              <option value="">All Branches</option>
-              {shops.map((shop) => (
-                <option key={shop.id} value={shop.id}>{shop.name}</option>
-              ))}
-            </select>
-          </div>
-
+          {onTheWay > 0 && (
+            <button onClick={() => setTab('transfers')}
+              className="w-full text-left px-4 py-3 rounded-2xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 text-sm text-amber-800 dark:text-amber-300 cursor-pointer">
+              {onTheWay} cylinder{onTheWay > 1 ? 's are' : ' is'} on the way between branches (not counted below). <span className="font-bold underline">See transfers</span>
+            </button>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="card-premium">
               <p className="text-xs text-slate-400 font-bold uppercase">Total Cylinders</p>
-              <p className="text-3xl font-black text-slate-900 dark:text-white mt-1">{stockSummary.total_cylinders}</p>
-              <p className="text-sm font-bold text-slate-500 mt-1">Value: {formatCurrency(Number(stockSummary.total_value || 0))}</p>
+              <p className="text-3xl font-black text-slate-900 dark:text-white mt-1">{totals.filled + totals.empty}</p>
+              <p className="text-sm font-bold text-slate-500 mt-1">Value: {formatCurrency(totals.filledValue + totals.emptyValue)}</p>
             </div>
             <div className="card-premium border-l-4 border-l-emerald-500">
               <p className="text-xs text-slate-400 font-bold uppercase">Filled</p>
-              <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{stockSummary.total_filled}</p>
-              <p className="text-sm font-bold text-slate-500 mt-1">Value: {formatCurrency(Number(stockSummary.filled_value || 0))}</p>
+              <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{totals.filled}</p>
+              <p className="text-sm font-bold text-slate-500 mt-1">Value: {formatCurrency(totals.filledValue)}</p>
             </div>
             <div className="card-premium border-l-4 border-l-rose-600">
               <p className="text-xs text-slate-400 font-bold uppercase">Empty</p>
-              <p className="text-3xl font-black text-rose-600 dark:text-rose-400 mt-1">{stockSummary.total_empty}</p>
-              <p className="text-sm font-bold text-slate-500 mt-1">Value: {formatCurrency(Number(stockSummary.empty_value || 0))}</p>
+              <p className="text-3xl font-black text-rose-600 dark:text-rose-400 mt-1">{totals.empty}</p>
+              <p className="text-sm font-bold text-slate-500 mt-1">Value: {formatCurrency(totals.emptyValue)}</p>
             </div>
           </div>
-          <p className="text-xs text-slate-400 -mt-2">Values come from each size's Empty / Filled value (Cylinder Sizes tab).</p>
+          <p className="text-xs text-slate-400 -mt-2">Values come from each cylinder weight's Empty / Filled value (Cylinder Weights tab).</p>
 
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
             {loadingStock ? (
               <p className="p-8 text-center text-sm text-slate-500">Loading stock...</p>
             ) : stocks.length === 0 ? (
               <p className="p-8 text-center text-sm text-slate-500">No stock yet. Click "Opening Stock" to add the cylinders you already have.</p>
+            ) : visibleStocks.length === 0 ? (
+              <p className="p-8 text-center text-sm text-slate-500">No cylinders match these filters.</p>
             ) : (
-              <table className="w-full">
+              <CardTable className="w-full">
                 <thead className="bg-slate-50 dark:bg-slate-800/60">
                   <tr>
                     <th className={thClass}>Branch</th>
                     <th className={thClass}>Cylinder</th>
                     <th className={thClass}>Regulator</th>
-                    <th className={thClass}>Filled</th>
-                    <th className={thClass}>Empty</th>
-                    <th className={thClass}>Total</th>
-                    <th className={`${thClass} text-right`}>Filled Value</th>
-                    <th className={`${thClass} text-right`}>Empty Value</th>
-                    <th className={`${thClass} text-right`}>Total Value</th>
+                    {showFilled && <th className={thClass}>Filled</th>}
+                    {showEmpty && <th className={thClass}>Empty</th>}
+                    {!condition && <th className={thClass}>Total</th>}
+                    {showFilled && <th className={`${thClass} text-right`}>Filled Value</th>}
+                    {showEmpty && <th className={`${thClass} text-right`}>Empty Value</th>}
+                    {!condition && <th className={`${thClass} text-right`}>Total Value</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {stocks.map((s) => (
+                  {visibleStocks.map((s) => (
                     <tr key={s.id}>
                       <td className={tdClass}>{s.branch}</td>
                       <td className={tdClass}>{s.cylinder_size} ({Number(s.weight)} kg)</td>
                       <td className={tdClass}>{s.regulator_number}</td>
-                      <td className={`${tdClass} font-bold text-emerald-600 dark:text-emerald-400`}>{s.filled_quantity}</td>
-                      <td className={`${tdClass} font-bold text-rose-600 dark:text-rose-400`}>{s.empty_quantity}</td>
-                      <td className={`${tdClass} font-bold`}>{s.total_cylinders}</td>
-                      <td className={`${tdClass} text-right`}>{formatCurrency(Number(s.filled_value || 0))}</td>
-                      <td className={`${tdClass} text-right`}>{formatCurrency(Number(s.empty_value || 0))}</td>
-                      <td className={`${tdClass} text-right font-bold`}>{formatCurrency(Number(s.total_value || 0))}</td>
+                      {showFilled && <td className={`${tdClass} font-bold text-emerald-600 dark:text-emerald-400`}>{s.filled_quantity}</td>}
+                      {showEmpty && <td className={`${tdClass} font-bold text-rose-600 dark:text-rose-400`}>{s.empty_quantity}</td>}
+                      {!condition && <td className={`${tdClass} font-bold`}>{s.total_cylinders}</td>}
+                      {showFilled && <td className={`${tdClass} text-right`}>{formatCurrency(Number(s.filled_value || 0))}</td>}
+                      {showEmpty && <td className={`${tdClass} text-right`}>{formatCurrency(Number(s.empty_value || 0))}</td>}
+                      {!condition && <td className={`${tdClass} text-right font-bold`}>{formatCurrency(Number(s.total_value || 0))}</td>}
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             )}
           </div>
         </>
@@ -309,11 +454,11 @@ const Cylinders = () => {
       {tab === 'sizes' && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
           {loadingSizes ? (
-            <p className="p-8 text-center text-sm text-slate-500">Loading sizes...</p>
+            <p className="p-8 text-center text-sm text-slate-500">Loading weights...</p>
           ) : sizes.length === 0 ? (
-            <p className="p-8 text-center text-sm text-slate-500">No cylinder sizes. Click "Add Cylinder Size".</p>
+            <p className="p-8 text-center text-sm text-slate-500">No cylinder weights. Click "Add Cylinder Weight".</p>
           ) : (
-            <table className="w-full">
+            <CardTable className="w-full">
               <thead className="bg-slate-50 dark:bg-slate-800/60">
                 <tr>
                   <th className={thClass}>Name</th>
@@ -361,14 +506,24 @@ const Cylinders = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           )}
         </div>
       )}
 
+      {transferOpen && (
+        <TransferForm branches={branches} branchId={branchFilter}
+          onClose={() => setTransferOpen(false)}
+          onSaved={() => {
+            setTransferOpen(false);
+            setTab('transfers');
+            afterTransfer();
+          }} />
+      )}
+
       {/* ---------- Add / Edit Size Modal ---------- */}
       {sizeModalOpen && (
-        <Modal title={editingSize ? 'Edit Cylinder Size' : 'Add Cylinder Size'} onClose={() => setSizeModalOpen(false)}>
+        <Modal title={editingSize ? 'Edit Cylinder Weight' : 'Add Cylinder Weight'} onClose={() => setSizeModalOpen(false)}>
           <form onSubmit={handleSizeSubmit} className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -392,13 +547,13 @@ const Cylinders = () => {
                   onChange={(e) => setSizeForm({ ...sizeForm, filled_value: e.target.value })} className={inputClass} />
               </div>
             </div>
-            <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={() => setSizeModalOpen(false)}
                 className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
                 Cancel
               </button>
               <button type="submit" disabled={saving} className="btn-primary cursor-pointer disabled:opacity-60">
-                {saving ? 'Saving...' : editingSize ? 'Save Changes' : 'Add Size'}
+                {saving ? 'Saving...' : editingSize ? 'Save Changes' : 'Add Weight'}
               </button>
             </div>
           </form>
@@ -410,7 +565,7 @@ const Cylinders = () => {
         <Modal title="Opening Stock" onClose={() => setOpeningModalOpen(false)}>
           <form onSubmit={handleOpeningSubmit} className="space-y-4">
             <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-xl p-3">
-              The numbers you enter replace the current count for that branch, size and regulator.
+              The numbers you enter replace the current count for that branch, weight and regulator.
             </p>
 
             <div>
@@ -423,8 +578,8 @@ const Cylinders = () => {
             </div>
 
             {openingRows.map((row, index) => (
-              <div key={index} className="grid grid-cols-12 gap-2 items-end">
-                <div className="col-span-4">
+              <div key={index} className="grid grid-cols-6 sm:grid-cols-12 gap-2 items-end p-3 sm:p-0 rounded-2xl border border-slate-200 dark:border-slate-700 sm:border-0">
+                <div className="col-span-4 sm:col-span-4">
                   <label className={labelClass}>Cylinder</label>
                   <select required value={row.cylinder_size_id}
                     onChange={(e) => updateOpeningRow(index, 'cylinder_size_id', e.target.value)} className={`${inputClass} cursor-pointer`}>
@@ -441,17 +596,17 @@ const Cylinders = () => {
                     <option value={22}>22</option>
                   </select>
                 </div>
-                <div className="col-span-2">
+                <div className="col-span-3 sm:col-span-2">
                   <label className={labelClass}>Filled</label>
                   <input type="number" min="0" required value={row.filled_quantity}
                     onChange={(e) => updateOpeningRow(index, 'filled_quantity', e.target.value)} className={inputClass} />
                 </div>
-                <div className="col-span-2">
+                <div className="col-span-3 sm:col-span-2">
                   <label className={labelClass}>Empty</label>
                   <input type="number" min="0" required value={row.empty_quantity}
                     onChange={(e) => updateOpeningRow(index, 'empty_quantity', e.target.value)} className={inputClass} />
                 </div>
-                <div className="col-span-2">
+                <div className="col-span-6 sm:col-span-2">
                   <button type="button" disabled={openingRows.length === 1}
                     onClick={() => setOpeningRows((rows) => rows.filter((_, i) => i !== index))}
                     className="w-full py-2.5 rounded-xl border border-red-200 dark:border-red-900 text-red-600 text-sm hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
@@ -467,7 +622,7 @@ const Cylinders = () => {
               + Add another row
             </button>
 
-            <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={() => setOpeningModalOpen(false)}
                 className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
                 Cancel

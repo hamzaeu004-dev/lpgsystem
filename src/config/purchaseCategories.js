@@ -6,7 +6,7 @@ const PURCHASE_CATEGORIES = [
     id: 'lpg',
     label: 'LPG Purchase',
     path: '/purchase/lpg',
-    description: 'LPG cylinder refills by size and registration number'
+    description: 'LPG cylinder refills by weight and regulator'
   },
   {
     id: 'cylinders',

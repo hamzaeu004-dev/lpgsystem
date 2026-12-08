@@ -7,6 +7,7 @@ import { FaPlus, FaTimes, FaEdit, FaTrash, FaPowerOff, FaUsers, FaUserShield, Fa
 import { userAPI } from '../../features/users/userAPI';
 import { getCurrentUser } from '../../utils/authHelper';
 import { can, isOwner } from '../../utils/permissions';
+import CardTable from '../common/CardTable';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7]';
@@ -16,8 +17,11 @@ const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
 const iconBtnClass = 'p-2 rounded-lg border cursor-pointer transition-colors';
 
 // 'price' = set the price of stock a branch user added without price (only on purchase pages)
-const ACTIONS = ['view', 'create', 'update', 'delete', 'price', 'sell'];
-const ACTION_LABELS = { view: 'View', create: 'Add', update: 'Edit', delete: 'Delete', price: 'Set price', sell: 'Sell' };
+// 'close' / 'approve' = Day Book: branch closes the day / manager approves it
+const ACTIONS = ['view', 'create', 'update', 'delete', 'price', 'sell', 'close', 'approve', 'transfer'];
+const ACTION_LABELS = {
+  view: 'View', create: 'Add', update: 'Edit', delete: 'Delete', price: 'Set price', sell: 'Sell', close: 'Close day', approve: 'Approve', transfer: 'Transfer',
+};
 
 const emptyUser = { name: '', email: '', password: '', role_id: '', branch_id: '', status: true };
 const emptyRole = { name: '', description: '', permission_ids: [] };
@@ -25,12 +29,12 @@ const emptyRole = { name: '', description: '', permission_ids: [] };
 const Modal = ({ title, onClose, children, wide }) =>
   createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className={`relative my-auto w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white`}
+          className={`relative my-auto w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white`}
         >
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <h3 className="text-xl font-bold">{title}</h3>
@@ -47,7 +51,7 @@ const Modal = ({ title, onClose, children, wide }) =>
   );
 
 const ModalButtons = ({ onCancel, saving, label }) => (
-  <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+  <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
     <button type="button" onClick={onCancel}
       className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
       Cancel
@@ -289,7 +293,7 @@ const Users = () => {
       ) : tab === 'users' ? (
         /* ---------- Users ---------- */
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-          <table className="w-full">
+          <CardTable className="w-full">
             <thead className="bg-slate-50 dark:bg-slate-800/60">
               <tr>
                 <th className={thClass}>Name</th>
@@ -345,12 +349,12 @@ const Users = () => {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       ) : (
         /* ---------- Roles ---------- */
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-          <table className="w-full">
+          <CardTable className="w-full">
             <thead className="bg-slate-50 dark:bg-slate-800/60">
               <tr>
                 <th className={thClass}>Role</th>
@@ -393,7 +397,7 @@ const Users = () => {
                 );
               })}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
 
@@ -480,11 +484,11 @@ const Users = () => {
                 <label className={labelClass}>What this role can do</label>
                 <span className="text-xs text-slate-400">{roleForm.permission_ids.length} selected</span>
               </div>
-              <div className="mt-2 max-h-[50vh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
+              <div className="mt-2 max-h-[50vh] overflow-auto rounded-xl border border-slate-200 dark:border-slate-700">
                 <table className="w-full">
-                  <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0">
+                  <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0 z-20">
                     <tr>
-                      <th className={thClass}>Page</th>
+                      <th className={`${thClass} sticky left-0 z-10 bg-slate-50 dark:bg-slate-800`}>Page</th>
                       {ACTIONS.map((a) => (
                         <th key={a} className={`${thClass} text-center`}>{ACTION_LABELS[a]}</th>
                       ))}
@@ -496,7 +500,7 @@ const Users = () => {
                       const allOn = page.actions.every((a) => roleForm.permission_ids.includes(a.id));
                       return (
                         <tr key={page.page} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                          <td className={`${tdClass} font-semibold`}>{page.label}</td>
+                          <td className={`${tdClass} font-semibold sticky left-0 bg-white dark:bg-slate-900 !whitespace-normal`}>{page.label}</td>
                           {ACTIONS.map((action) => {
                             const perm = page.actions.find((a) => a.action === action);
                             return (

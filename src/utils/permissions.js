@@ -30,6 +30,11 @@ export const PAGE_PERMISSIONS = [
   { path: '/suppliers', perm: 'suppliers.view' },
   { path: '/cylinders', perm: 'stock.view' },
   { path: '/products', perm: 'products.view' },
+  { path: '/milk/sale', perm: 'milk-sales.view' },
+  { path: '/milk/customers', perm: 'milk-sales.view' },
+  { path: '/milk/purchase', perm: 'milk-purchases.view' },
+  { path: '/milk/suppliers', perm: 'milk-purchases.view' },
+  { path: '/milk/report', perm: 'milk-purchases.view' },
   { path: '/expense', perm: 'expenses.view' },
   { path: '/shops', perm: 'branches.view' },
   { path: '/committee-collection', perm: 'owner' }, // not on the server yet: owner only

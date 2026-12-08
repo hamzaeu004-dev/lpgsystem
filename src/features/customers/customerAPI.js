@@ -4,7 +4,9 @@ import api from '../../api/axiosConfig';
 export const customerAPI = {
   // type: '' (all) | 'domestic' | 'commercial'
   // month: 'YYYY-MM' for the monthly cylinder counts (default: current month)
-  getAll: (type, month) => api.get('/customers', { params: { ...(type ? { type } : {}), ...(month ? { month } : {}) } }),
+  // branchId: one branch's customers (admin filter). A branch user always gets only their own branch.
+  getAll: (type, month, branchId) =>
+    api.get('/customers', { params: { ...(type ? { type } : {}), ...(month ? { month } : {}), ...(branchId ? { branch_id: branchId } : {}) } }),
   getById: (id) => api.get(`/customers/show/${id}`),
   create: (data) => api.post('/customers/store', data),
   update: (id, data) => api.put(`/customers/update/${id}`, data),

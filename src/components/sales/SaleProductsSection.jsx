@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FaPlus, FaTrash } from 'react-icons/fa';
 import { productAPI } from '../../features/products/productAPI';
 import { formatCurrency } from '../../utils/helpers';
+import RowField, { billRowClass } from '../common/RowField';
 
 const inputClass =
   'w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7]';
@@ -87,7 +88,7 @@ const SaleProductsSection = ({ branchId, rows, setRows, originalRows = [], title
         <p className="text-xs text-slate-400">No products on this bill. Click "Add product" if the customer buys a pipe, regulator, stove etc.</p>
       ) : (
         <>
-          <div className="hidden md:grid grid-cols-12 gap-2 mb-1 px-1">
+          <div className="hidden lg:grid grid-cols-12 gap-2 mb-1 px-1">
             <span className={`${colLabel} col-span-5`}>Product</span>
             <span className={`${colLabel} col-span-2`}>Qty</span>
             <span className={`${colLabel} col-span-2`}>Rate</span>
@@ -101,21 +102,29 @@ const SaleProductsSection = ({ branchId, rows, setRows, originalRows = [], title
               const duplicate = row.product_id && rows.filter((r) => Number(r.product_id) === Number(row.product_id)).length > 1;
               return (
                 <div key={index}>
-                  <div className="grid grid-cols-12 gap-2 items-center">
-                    <select required value={row.product_id} onChange={(e) => setRow(index, 'product_id', e.target.value)}
-                      className={`${inputClass} col-span-5 cursor-pointer`}>
-                      <option value="">Select product</option>
-                      {options.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}{p.status ? '' : ' (inactive)'}</option>
-                      ))}
-                    </select>
-                    <input type="number" required min="1" step="1" value={row.quantity}
-                      onChange={(e) => setRow(index, 'quantity', e.target.value)} className={`${inputClass} col-span-2`} title="Quantity" />
-                    <input type="number" required min="0" step="0.01" placeholder="Rs" value={row.rate}
-                      onChange={(e) => setRow(index, 'rate', e.target.value)} className={`${inputClass} col-span-2`} title="Rate per piece" />
-                    <div className="col-span-2 text-right text-sm font-bold">
-                      {formatCurrency((Number(row.quantity) || 0) * (Number(row.rate) || 0))}
-                    </div>
+                  <div className={billRowClass}>
+                    <RowField label="Product" className="col-span-6 lg:col-span-5">
+                      <select required value={row.product_id} onChange={(e) => setRow(index, 'product_id', e.target.value)}
+                        className={`${inputClass} cursor-pointer`}>
+                        <option value="">Select product</option>
+                        {options.map((p) => (
+                          <option key={p.id} value={p.id}>{p.name}{p.status ? '' : ' (inactive)'}</option>
+                        ))}
+                      </select>
+                    </RowField>
+                    <RowField label="Qty" className="col-span-3 lg:col-span-2">
+                      <input type="number" required min="1" step="1" value={row.quantity}
+                        onChange={(e) => setRow(index, 'quantity', e.target.value)} className={inputClass} title="Quantity" />
+                    </RowField>
+                    <RowField label="Rate" className="col-span-3 lg:col-span-2">
+                      <input type="number" required min="0" step="0.01" placeholder="Rs" value={row.rate}
+                        onChange={(e) => setRow(index, 'rate', e.target.value)} className={inputClass} title="Rate per piece" />
+                    </RowField>
+                    <RowField label="Total" className="col-span-5 lg:col-span-2 text-left lg:text-right">
+                      <div className="text-sm font-bold">
+                        {formatCurrency((Number(row.quantity) || 0) * (Number(row.rate) || 0))}
+                      </div>
+                    </RowField>
                     <button type="button" onClick={() => setRows((list) => list.filter((_, i) => i !== index))} title="Remove product"
                       className="col-span-1 justify-self-center p-2 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
                       <FaTrash size={12} />

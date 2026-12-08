@@ -10,6 +10,10 @@ import { DEFAULT_PURCHASE_PATH } from './config/purchaseCategories';
 import CylinderSale from './components/pages/CylinderSale';
 import GasSale from './components/pages/GasSale';
 import { DEFAULT_SALES_PATH } from './config/salesCategories';
+import MilkEntries from './components/milk/MilkEntries';
+import MilkParties from './components/milk/MilkParties';
+import MilkReport from './components/milk/MilkReport';
+import { DEFAULT_MILK_PATH } from './config/milkCategories';
 import Expense from './components/pages/Expense';
 import CommitteeCollection from './components/pages/CommitteeCollection';
 import Customers from './components/pages/Customers';
@@ -32,6 +36,8 @@ function App() {
     <>
       <Toaster
         position="top-right"
+        // Above every modal / overlay (they use z-index 9999-10000)
+        containerStyle={{ zIndex: 100000 }}
         toastOptions={{
           duration: 4000,
           style: {
@@ -75,6 +81,16 @@ function App() {
             <Route path="cylinder" element={<CylinderSale />} />
             <Route path="gas" element={<GasSale />} />
             <Route path="*" element={<Navigate to={DEFAULT_SALES_PATH} replace />} />
+          </Route>
+          {/* key: each page starts fresh, although two pages share a component */}
+          <Route path="milk">
+            <Route index element={<Navigate to={DEFAULT_MILK_PATH} replace />} />
+            <Route path="sale" element={<MilkEntries key="sale" page="sale" />} />
+            <Route path="purchase" element={<MilkEntries key="purchase" page="purchase" />} />
+            <Route path="customers" element={<MilkParties key="customer" type="customer" />} />
+            <Route path="suppliers" element={<MilkParties key="supplier" type="supplier" />} />
+            <Route path="report" element={<MilkReport />} />
+            <Route path="*" element={<Navigate to={DEFAULT_MILK_PATH} replace />} />
           </Route>
           <Route path="expense" element={<Expense />} />
           <Route path="committee-collection" element={<CommitteeCollection />} />

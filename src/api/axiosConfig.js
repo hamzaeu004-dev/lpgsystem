@@ -25,13 +25,14 @@ api.interceptors.request.use(
 );
 
 // Turn a raw Laravel field name into normal words.
-// "items.0.cylinder_size_id" -> "Row 1 cylinder size", "new_customer.phone" -> "phone"
+// "items.0.cylinder_size_id" -> "Row 1 cylinder weight", "new_customer.phone" -> "phone"
 const readableField = (text) =>
   text
     .replace(/\b[a-z_]+\.(\d+)\.([a-z_]+)/g, (_, index, field) => `row ${Number(index) + 1} ${field}`)
     .replace(/\bnew_customer\./g, '')
     .replace(/_id\b/g, '')
-    .replace(/([a-z])_([a-z])/g, '$1 $2');
+    .replace(/([a-z])_([a-z])/g, '$1 $2')
+    .replace(/cylinder size( id)?/g, 'cylinder weight');
 
 // Pick a short, normal message to show the user (no field codes or server details)
 const friendlyMessage = (error) => {

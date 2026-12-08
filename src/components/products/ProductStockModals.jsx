@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { FaTimes } from 'react-icons/fa';
 import { productAPI } from '../../features/products/productAPI';
+import CardTable from '../common/CardTable';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-60';
@@ -15,12 +16,12 @@ const tdClass = 'px-3 py-2 text-sm text-slate-700 dark:text-slate-200';
 const Frame = ({ title, subtitle, wide, onClose, children }) =>
   createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className={`relative my-auto w-full ${wide ? 'max-w-3xl' : 'max-w-md'} bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white`}
+          className={`relative my-auto w-full ${wide ? 'max-w-3xl' : 'max-w-md'} bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white`}
         >
           <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
@@ -133,7 +134,7 @@ export const StockMoveForm = ({ product, branches, defaultBranchId, onClose, onS
             value={form.note} onChange={(e) => setField('note', e.target.value)} className={inputClass} />
         </div>
 
-        <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
           <button type="button" onClick={onClose}
             className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
             Cancel
@@ -172,7 +173,7 @@ export const StockHistory = ({ product, branchId, onClose }) => {
         <p className="p-6 text-center text-sm text-slate-500">No stock entries yet.</p>
       ) : (
         <div className="max-h-[60vh] overflow-auto border border-slate-200 dark:border-slate-800 rounded-2xl">
-          <table className="w-full">
+          <CardTable className="w-full">
             <thead className="bg-slate-50 dark:bg-slate-800/60 sticky top-0">
               <tr>
                 <th className={thClass}>Date</th>
@@ -203,7 +204,7 @@ export const StockHistory = ({ product, branchId, onClose }) => {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
     </Frame>

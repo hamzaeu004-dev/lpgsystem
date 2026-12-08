@@ -10,6 +10,7 @@ import { openCylinderAPI } from '../../features/openCylinders/openCylinderAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import SaleProductsSection, { productRowsFromBill, productPayload, productRowsTotal } from './SaleProductsSection';
+import ServiceChargesFields from './ServiceChargesFields';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -45,6 +46,8 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
           quantity_kg: Number(gasSale.quantity_kg),
           rate: Number(gasSale.rate),
           description: gasSale.description || '',
+          service_charges: Number(gasSale.service_charges) || '',
+          service_note: gasSale.service_note || '',
           paid_amount: Number(gasSale.paid_amount) || '',
           payment_method: gasSale.payment_method || 'cash',
           reference_no: gasSale.reference_no || '',
@@ -56,6 +59,8 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
           quantity_kg: '',
           rate: '',
           description: '',
+          service_charges: '',
+          service_note: '',
           paid_amount: '',
           payment_method: 'cash',
           reference_no: '',
@@ -67,8 +72,11 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
   const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', type: 'domestic', address: '' });
 
   const customerOptions = useMemo(
-    () => [...customers].filter((c) => c.status || c.id === form.customer_id).sort((a, b) => a.name.localeCompare(b.name)),
-    [customers, form.customer_id]
+    // Only the selected branch's customers (each customer belongs to one branch)
+    () => [...customers]
+      .filter((c) => c.id === Number(form.customer_id) || (c.status && c.branch_id === Number(form.branch_id)))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [customers, form.customer_id, form.branch_id]
   );
   const selectedCustomer = customers.find((c) => c.id === Number(form.customer_id));
 
@@ -121,7 +129,8 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
   const hasProducts = productRows.some((r) => r.product_id);
   const gasTotal = Math.round(gasKg * (Number(form.rate) || 0) * 100) / 100;
   const productsTotal = productRowsTotal(productRows);
-  const total = Math.round((gasTotal + productsTotal) * 100) / 100;
+  const serviceCharges = Number(form.service_charges) || 0; // optional repair / service on the same bill
+  const total = Math.round((gasTotal + productsTotal + serviceCharges) * 100) / 100;
   // Walk-in always pays the full amount
   const paid = isWalkIn ? total : Number(form.paid_amount) || 0;
 
@@ -137,8 +146,8 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (gasKg <= 0 && !hasProducts) {
-      toast.error('Enter the gas quantity or add a product.');
+    if (gasKg <= 0 && !hasProducts && serviceCharges <= 0) {
+      toast.error('Enter the gas quantity, add a product or add service charges.');
       return;
     }
     const ids = productRows.filter((r) => r.product_id).map((r) => Number(r.product_id));
@@ -160,6 +169,8 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
       quantity_kg: gasKg,
       rate: Number(form.rate) || 0,
       products: productPayload(productRows),
+      service_charges: serviceCharges,
+      service_note: serviceCharges > 0 ? form.service_note.trim() || null : null,
       description: form.description || null,
       reference_no: form.reference_no || null,
     };
@@ -201,12 +212,12 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
 
   return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+          className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
         >
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
@@ -301,7 +312,7 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div>
                 <label className={labelClass}>Branch</label>
-                <select required disabled={isEdit} value={form.branch_id} onChange={(e) => setField('branch_id', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                <select required disabled={isEdit} value={form.branch_id} onChange={(e) => setForm((f) => ({ ...f, branch_id: e.target.value, customer_id: '' }))} className={`${inputClass} cursor-pointer`}>
                   <option value="">Select</option>
                   {shops.filter((s) => s.status || s.id === form.branch_id).map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
@@ -314,7 +325,7 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
               </div>
               <div>
                 <label className={labelClass}>Gas (kg)</label>
-                <input type="number" required={!hasProducts} min="0" step="0.01" placeholder={hasProducts ? '0 = products only' : 'e.g. 5'} value={form.quantity_kg}
+                <input type="number" required={!hasProducts && serviceCharges <= 0} min="0" step="0.01" placeholder={hasProducts || serviceCharges > 0 ? '0 = no gas' : 'e.g. 5'} value={form.quantity_kg}
                   onChange={(e) => setField('quantity_kg', e.target.value)} className={inputClass} />
                 {!isEdit && openGasKg !== null && (
                   <p className={`text-[11px] mt-1 ${notEnoughGas || openGasKg === 0 ? 'text-red-500 font-bold' : 'text-slate-400'}`}>
@@ -338,9 +349,16 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
             {/* Products bought with the gas (optional) */}
             <SaleProductsSection branchId={form.branch_id} rows={productRows} setRows={setProductRows} originalRows={originalProductRows} />
 
+            {/* Repair / service done for the customer (optional) */}
+            <ServiceChargesFields charges={form.service_charges} note={form.service_note} onChange={setField} />
+
             <div className="text-right text-lg">
-              {hasProducts && (
-                <span className="text-sm text-slate-500 mr-3">Gas {formatCurrency(gasTotal)} + Products {formatCurrency(productsTotal)} =</span>
+              {(hasProducts || serviceCharges > 0) && (
+                <span className="text-sm text-slate-500 mr-3">
+                  Gas {formatCurrency(gasTotal)}
+                  {hasProducts && ` + Products ${formatCurrency(productsTotal)}`}
+                  {serviceCharges > 0 && ` + Service ${formatCurrency(serviceCharges)}`} =
+                </span>
               )}
               Total: <strong className="text-[#9B1C1C] dark:text-red-400">{formatCurrency(total)}</strong>
             </div>
@@ -393,7 +411,7 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
               </div>
             </div>
 
-            <div className="pt-2 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-2 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={onClose}
                 className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
                 Cancel

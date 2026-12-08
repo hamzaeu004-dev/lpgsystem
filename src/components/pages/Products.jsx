@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import ExcelButton from '../common/ExcelButton';
+import { downloadExcel, xNum, xText, fileDate } from '../../utils/excel';
 import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
@@ -11,6 +13,7 @@ import { getCurrentUser } from '../../utils/authHelper';
 import { StockMoveForm, StockHistory } from '../products/ProductStockModals';
 import ProductSaleForm from '../products/ProductSaleForm';
 import SaleReceipt from '../sales/SaleReceipt';
+import CardTable from '../common/CardTable';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7]';
@@ -35,12 +38,12 @@ const margin = (p) => {
 const Modal = ({ title, onClose, children }) =>
   createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative my-auto w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+          className="relative my-auto w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
         >
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <h3 className="text-xl font-bold">{title}</h3>
@@ -57,7 +60,7 @@ const Modal = ({ title, onClose, children }) =>
   );
 
 const ModalButtons = ({ onCancel, saving, label }) => (
-  <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+  <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
     <button type="button" onClick={onCancel}
       className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
       Cancel
@@ -237,6 +240,24 @@ const Products = () => {
 
   const formMargin = margin(productForm);
 
+  // Download the products shown (with stock of each branch) as Excel
+  const exportExcel = () =>
+    downloadExcel(`products-${fileDate()}`, [{
+      name: 'Products',
+      columns: [
+        xText('Product', (p) => p.name),
+        xText('Category', (p) => p.category?.name),
+        xNum('Purchase price', (p) => Number(p.purchase_price)),
+        xNum('Sale price', (p) => Number(p.sale_price)),
+        xNum('Profit', (p) => margin(p).amount),
+        xNum('Stock (total)', (p) => Number(p.stock_total)),
+        xText('Stock by branch', (p) => p.stocks.map((st) => `${st.branch?.name}: ${st.quantity}`).join(', ')),
+        xText('Status', (p) => (p.status ? 'Active' : 'Inactive')),
+        xText('Description', (p) => p.description),
+      ],
+      rows: visibleProducts,
+    }]);
+
   return (
     <div className="space-y-6 fade-in-up">
       {/* Header */}
@@ -248,8 +269,9 @@ const Products = () => {
           </p>
         </div>
         {tab === 'products' ? (
-          <div className="flex items-center gap-2">
-            {can('products.sell') && (<button onClick={() => setSellProduct(null)}
+          <div className="page-actions">
+                        <ExcelButton onExport={exportExcel} count={visibleProducts.length} />
+{can('products.sell') && (<button onClick={() => setSellProduct(null)}
               className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 rounded-xl border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 text-sm font-bold hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer">
               <FaShoppingCart size={12} /> Sell Products
             </button>)}
@@ -285,7 +307,7 @@ const Products = () => {
       ) : tab === 'products' ? (
         <>
           {/* Filters */}
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="filter-bar flex flex-wrap items-center gap-3">
             <div className="relative w-full sm:w-auto">
               <FaSearch className="absolute left-3.5 top-3 text-slate-400 dark:text-slate-500" size={14} />
               <input type="text" placeholder="Search product or category..." value={searchTerm}
@@ -318,7 +340,7 @@ const Products = () => {
             </div>
           ) : (
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-              <table className="w-full">
+              <CardTable className="w-full">
                 <thead className="bg-slate-50 dark:bg-slate-800/60">
                   <tr>
                     <th className={thClass}>Product</th>
@@ -392,7 +414,7 @@ const Products = () => {
                     );
                   })}
                 </tbody>
-              </table>
+              </CardTable>
             </div>
           )}
         </>
@@ -405,7 +427,7 @@ const Products = () => {
           </div>
         ) : (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-            <table className="w-full">
+            <CardTable className="w-full">
               <thead className="bg-slate-50 dark:bg-slate-800/60">
                 <tr>
                   <th className={thClass}>Category</th>
@@ -443,7 +465,7 @@ const Products = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )
       )}
@@ -517,9 +539,8 @@ const Products = () => {
           branches={branches}
           defaultBranchId={userBranchId || branchFilter}
           onClose={() => setSellProduct(undefined)}
-          onSaved={(saleId) => {
+          onSaved={() => {
             setSellProduct(undefined);
-            setReceiptId(saleId);
             load();
           }}
         />

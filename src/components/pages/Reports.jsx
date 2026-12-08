@@ -1,17 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { FaDownload, FaPrint } from 'react-icons/fa';
+import { FaPrint } from 'react-icons/fa';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { format, startOfMonth, endOfMonth, subMonths, startOfYear } from 'date-fns';
-import toast from 'react-hot-toast';
+import ExcelButton from '../common/ExcelButton';
+import { downloadExcel, xNum, xText } from '../../utils/excel';
 import { reportsAPI } from '../../features/reports/reportsAPI';
 import { formatCurrency } from '../../utils/helpers';
+import CardTable from '../common/CardTable';
 
 const thClass = 'px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200';
 const filterClass =
   'px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-white outline-none';
-const cardClass = 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5';
+const cardClass = 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 sm:p-5';
 
 const day = (d) => format(d, 'yyyy-MM-dd');
 
@@ -22,9 +24,6 @@ const PRESETS = [
   { key: 'last_3', label: 'Last 3 months', range: () => [day(startOfMonth(subMonths(new Date(), 2))), day(endOfMonth(new Date()))] },
   { key: 'this_year', label: 'This year', range: () => [day(startOfYear(new Date())), day(new Date())] },
 ];
-
-// One CSV cell: wrap in quotes and escape quotes inside
-const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
 const Card = ({ label, value, hint, tone = 'text-slate-900 dark:text-white' }) => (
   <div className={cardClass}>
@@ -65,42 +64,52 @@ const Reports = () => {
   const s = data?.summary || {};
   const branchName = useMemo(() => shops.find((b) => String(b.id) === String(branchId))?.name || 'All branches', [shops, branchId]);
 
-  // Download everything on the page as one CSV file (opens in Excel)
-  const handleExportCSV = () => {
-    if (!data) return;
-    const rows = [
-      ['LPG ERP Report'],
-      ['From', from, 'To', to, 'Branch', branchName],
-      [],
-      ['Summary'],
-      ['Sales', s.sales], ['Cylinder sales', s.cylinder_sales], ['Gas sales', s.gas_sales], ['Gas sold (kg)', s.gas_kg],
-      ['Purchases', s.purchases], ['Refill purchases', s.refill_purchases], ['New cylinder purchases', s.new_cylinder_purchases],
-      ['Expenses', s.expenses], ['Sales - purchases', s.gross], ['Sales - purchases - expenses', s.net], ['Money received', s.received],
-      [],
-      ['Monthly'], ['Month', 'Sales', 'Purchases', 'Expenses'],
-      ...data.monthly.map((m) => [m.month, m.sales, m.purchases, m.expenses]),
-      [],
-      ['Cylinders sold by size'], ['Size', 'Weight (kg)', 'Quantity', 'Home', 'Shop', 'Amount'],
-      ...data.by_size.map((r) => [r.cylinder_size, r.weight, r.quantity, r.home_quantity, r.shop_quantity, r.amount]),
-      [],
-      ['Expenses by category'], ['Category', 'Entries', 'Amount'],
-      ...data.by_category.map((r) => [r.category, r.entries, r.amount]),
-      [],
-      ['Top customers'], ['Name', 'Phone', 'Bills', 'Amount'],
-      ...data.top_customers.map((r) => [r.name, r.phone, r.bills, r.amount]),
-      ...(data.by_branch.length
-        ? [[], ['By branch'], ['Branch', 'Sales', 'Purchases', 'Expenses', 'Net'],
-          ...data.by_branch.map((r) => [r.branch, r.sales, r.purchases, r.expenses, r.net])]
-        : []),
-    ];
-    const csv = rows.map((r) => r.map(csvCell).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `lpg-report-${from}-to-${to}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-    toast.success('Report downloaded.');
+  // Download the whole report as one Excel file, one sheet per section
+  const exportExcel = () => {
+    const pair = [xText('Item', (r) => r[0]), xNum('Value', (r) => r[1])];
+    downloadExcel(`lpg-report-${from}-to-${to}`, [
+      {
+        name: 'Summary',
+        columns: pair,
+        rows: [
+          ['From', from], ['To', to], ['Branch', branchName],
+          ['Sales', s.sales], ['Cylinder sales', s.cylinder_sales], ['Gas sales', s.gas_sales], ['Gas sold (kg)', s.gas_kg],
+          ['Purchases', s.purchases], ['Refill purchases', s.refill_purchases], ['New cylinder purchases', s.new_cylinder_purchases],
+          ['Expenses', s.expenses], ['Sales - purchases', s.gross], ['Sales - purchases - expenses', s.net], ['Money received', s.received],
+        ],
+      },
+      {
+        name: 'Monthly',
+        columns: [xText('Month', (m) => m.month), xNum('Sales', (m) => m.sales), xNum('Purchases', (m) => m.purchases), xNum('Expenses', (m) => m.expenses)],
+        rows: data.monthly,
+      },
+      {
+        name: 'Cylinders by weight',
+        columns: [
+          xText('Cylinder', (r) => r.cylinder_size), xNum('Weight (kg)', (r) => r.weight), xNum('Quantity', (r) => r.quantity),
+          xNum('Home', (r) => r.home_quantity), xNum('Shop', (r) => r.shop_quantity), xNum('Amount', (r) => r.amount),
+        ],
+        rows: data.by_size,
+      },
+      {
+        name: 'Expenses by category',
+        columns: [xText('Category', (r) => r.category), xNum('Entries', (r) => r.entries), xNum('Amount', (r) => r.amount)],
+        rows: data.by_category,
+      },
+      {
+        name: 'Top customers',
+        columns: [xText('Name', (r) => r.name), xText('Phone', (r) => r.phone), xNum('Bills', (r) => r.bills), xNum('Amount', (r) => r.amount)],
+        rows: data.top_customers,
+      },
+      ...(data.by_branch.length ? [{
+        name: 'By branch',
+        columns: [
+          xText('Branch', (r) => r.branch), xNum('Sales', (r) => r.sales), xNum('Purchases', (r) => r.purchases),
+          xNum('Expenses', (r) => r.expenses), xNum('Net', (r) => r.net),
+        ],
+        rows: data.by_branch,
+      }] : []),
+    ]);
   };
 
   return (
@@ -113,11 +122,8 @@ const Reports = () => {
             {from} to {to} · {branchName}
           </p>
         </div>
-        <div className="flex gap-2 print:hidden">
-          <button onClick={handleExportCSV} disabled={!data}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-sm font-bold cursor-pointer disabled:opacity-50">
-            <FaDownload /> Export CSV
-          </button>
+        <div className="page-actions print:hidden">
+          <ExcelButton onExport={exportExcel} count={data ? 1 : 0} label="Export Excel" />
           <button onClick={() => window.print()} className="btn-primary flex items-center gap-2 text-sm cursor-pointer">
             <FaPrint /> Print
           </button>
@@ -125,7 +131,7 @@ const Reports = () => {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
+      <div className="filter-bar flex flex-wrap items-center gap-2 print:hidden">
         {PRESETS.map((p) => (
           <button key={p.key} onClick={() => setRange(p.range())}
             className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
@@ -181,14 +187,14 @@ const Reports = () => {
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             {/* By size */}
             <div className={`${cardClass} !p-0 overflow-x-auto`}>
-              <h3 className="text-base font-black text-slate-800 dark:text-white p-5 pb-3">Cylinders sold by size</h3>
+              <h3 className="text-base font-black text-slate-800 dark:text-white p-5 pb-3">Cylinders sold by weight</h3>
               {data.by_size.length === 0 ? (
                 <p className="px-5 pb-5 text-sm text-slate-400">No cylinder sales in this period.</p>
               ) : (
-                <table className="w-full">
+                <CardTable className="w-full">
                   <thead className="bg-slate-50 dark:bg-slate-800/60">
                     <tr>
-                      <th className={thClass}>Size</th>
+                      <th className={thClass}>Weight</th>
                       <th className={`${thClass} text-right`}>Qty</th>
                       <th className={`${thClass} text-right`}>Home</th>
                       <th className={`${thClass} text-right`}>Shop</th>
@@ -206,7 +212,7 @@ const Reports = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </CardTable>
               )}
             </div>
 
@@ -271,7 +277,7 @@ const Reports = () => {
             {data.by_branch.length > 0 && (
               <div className={`${cardClass} !p-0 overflow-x-auto`}>
                 <h3 className="text-base font-black text-slate-800 dark:text-white p-5 pb-3">By branch</h3>
-                <table className="w-full">
+                <CardTable className="w-full">
                   <thead className="bg-slate-50 dark:bg-slate-800/60">
                     <tr>
                       <th className={thClass}>Branch</th>
@@ -294,7 +300,7 @@ const Reports = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </CardTable>
               </div>
             )}
           </div>

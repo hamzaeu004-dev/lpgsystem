@@ -35,21 +35,17 @@ const MainLayout = () => {
   }, [dispatch]);
 
   useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth < 1024) {
-        setSidebarOpen(false);
-      } else {
-        setSidebarOpen(true);
-      }
-    };
+    // Only when the screen goes from small to big or back (a phone keyboard also fires "resize")
+    const bigScreen = window.matchMedia('(min-width: 1024px)');
+    const handleChange = (e) => setSidebarOpen(e.matches);
 
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    bigScreen.addEventListener('change', handleChange);
+    return () => bigScreen.removeEventListener('change', handleChange);
   }, []);
 
   if (!userReady) {
     return (
-      <div className="app-frame flex h-screen w-full items-center justify-center">
+      <div className="app-frame app-shell flex w-full items-center justify-center">
         <div className="w-10 h-10 border-4 border-white/30 border-t-white rounded-full animate-spin" aria-label="Loading" />
       </div>
     );
@@ -57,10 +53,10 @@ const MainLayout = () => {
 
   return (
     // Green frame; the sidebar sits directly on it and the page lives in a rounded panel
-    <div className="app-frame flex h-screen w-full overflow-hidden relative">
+    <div className="app-frame app-shell flex w-full overflow-hidden relative">
       <Sidebar isOpen={sidebarOpen} setIsOpen={setSidebarOpen} />
 
-      <div className="flex-1 min-w-0 h-full p-2 sm:p-3 lg:pl-0 lg:py-4 lg:pr-4">
+      <div className="flex-1 min-w-0 h-full p-1.5 sm:p-3 lg:pl-0 lg:py-4 lg:pr-4">
         <div className="app-panel h-full flex flex-col overflow-hidden rounded-[22px] lg:rounded-[30px] shadow-2xl shadow-black/20">
           <Header toggleSidebar={() => setSidebarOpen(!sidebarOpen)} />
 

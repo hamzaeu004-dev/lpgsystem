@@ -9,6 +9,7 @@ import { purchaseAPI } from '../../features/purchases/purchaseAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import { can } from '../../utils/permissions';
+import RowField, { billRowClass } from '../common/RowField';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-60 disabled:cursor-not-allowed';
@@ -95,7 +96,7 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
     // Same size + regulator twice is confusing on the bill; ask the user to add the quantity instead
     const keys = items.map((i) => `${i.cylinder_size_id}-${i.regulator_number}`);
     if (new Set(keys).size !== keys.length) {
-      toast.error('Same cylinder size and regulator is added twice. Increase the quantity instead.');
+      toast.error('Same cylinder weight and regulator is added twice. Increase the quantity instead.');
       return;
     }
     if (showPrice && paid > totalAmount) {
@@ -143,12 +144,12 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
 
   return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative my-auto w-full max-w-3xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+          className="relative my-auto w-full max-w-3xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
         >
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
@@ -216,22 +217,28 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
               </div>
               <div className="space-y-2">
                 {items.map((item, index) => (
-                  <div key={index} className="grid grid-cols-12 gap-2 items-center">
-                    <select required value={item.cylinder_size_id} onChange={(e) => setItem(index, 'cylinder_size_id', e.target.value)}
-                      className={`${inputClass} !mt-0 col-span-4 cursor-pointer`}>
-                      <option value="">Cylinder size</option>
-                      {sizeOptions.map((s) => (
-                        <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
-                      ))}
-                    </select>
-                    <select value={item.regulator_number} onChange={(e) => setItem(index, 'regulator_number', e.target.value)}
-                      className={`${inputClass} !mt-0 col-span-2 cursor-pointer`}>
-                      <option value={20}>Reg 20</option>
-                      <option value={22}>Reg 22</option>
-                    </select>
-                    <input type="number" required min="1" value={item.quantity} onChange={(e) => setItem(index, 'quantity', e.target.value)}
-                      className={`${inputClass} !mt-0 col-span-2`} title="Quantity" />
-                    <div className="col-span-3 text-right text-sm">
+                  <div key={index} className={billRowClass}>
+                    <RowField label="Cylinder" className="col-span-6 lg:col-span-4">
+                      <select required value={item.cylinder_size_id} onChange={(e) => setItem(index, 'cylinder_size_id', e.target.value)}
+                        className={`${inputClass} !mt-0 cursor-pointer`}>
+                        <option value="">Cylinder weight</option>
+                        {sizeOptions.map((s) => (
+                          <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
+                        ))}
+                      </select>
+                    </RowField>
+                    <RowField label="Regulator" className="col-span-3 lg:col-span-2">
+                      <select value={item.regulator_number} onChange={(e) => setItem(index, 'regulator_number', e.target.value)}
+                        className={`${inputClass} !mt-0 cursor-pointer`}>
+                        <option value={20}>Reg 20</option>
+                        <option value={22}>Reg 22</option>
+                      </select>
+                    </RowField>
+                    <RowField label="Qty" className="col-span-3 lg:col-span-2">
+                      <input type="number" required min="1" value={item.quantity} onChange={(e) => setItem(index, 'quantity', e.target.value)}
+                        className={`${inputClass} !mt-0`} title="Quantity" />
+                    </RowField>
+                    <div className="col-span-5 lg:col-span-3 text-left lg:text-right text-sm">
                       {showPrice && <div className="font-bold">{formatCurrency(rows[index].price)}</div>}
                       <div className="text-xs text-slate-400">{rows[index].kg.toFixed(2)} kg</div>
                     </div>
@@ -243,7 +250,7 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
                   </div>
                 ))}
               </div>
-              <div className="mt-3 flex justify-end gap-6 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
+              <div className="mt-3 flex flex-wrap justify-end gap-x-6 gap-y-1 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
                 <span>Total Gas: <strong>{totalKg.toFixed(2)} kg</strong></span>
                 {showPrice && <span>Bill: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(totalAmount)}</strong></span>}
               </div>
@@ -276,7 +283,7 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
             </div>
             )}
 
-            <div className="pt-2 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-2 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={onClose}
                 className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
                 Cancel

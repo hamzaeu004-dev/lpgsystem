@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import ExcelButton from '../common/ExcelButton';
+import { downloadExcel, xNum, xText, fileDate } from '../../utils/excel';
 import { can } from '../../utils/permissions';
 import { useSelector, useDispatch } from 'react-redux';
 import toast from 'react-hot-toast';
@@ -11,6 +13,7 @@ import SaleReceipt from '../sales/SaleReceipt';
 import OpenCylindersPanel from '../sales/OpenCylindersPanel';
 import { fetchSizes } from '../../features/cylinders/cylinderSlice';
 import { FaPlus, FaSearch, FaEdit, FaTrash, FaPrint } from 'react-icons/fa';
+import CardTable from '../common/CardTable';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -62,10 +65,9 @@ const GasSale = () => {
 
   // Reload sales and customer balances (balance, or a customer created from the form)
   // A gas sale changes the gas left in the open cylinders too
-  // A new bill opens its printable slip right away
-  const handleSaved = (newSaleId) => {
+  // Saving only closes the form; the bill can be printed later from the list or the customer ledger
+  const handleSaved = () => {
     setFormSale(undefined);
-    if (newSaleId) setReceiptId(newSaleId);
     dispatch(fetchGasSales(params));
     dispatch(fetchCustomers());
     setCylinderReload((n) => n + 1);
@@ -84,6 +86,29 @@ const GasSale = () => {
     }
   };
 
+  // Download the sales shown (with filters / search) as Excel
+  const exportExcel = () =>
+    downloadExcel(`gas-sales-${fileDate()}`, [{
+      name: 'Gas Sales',
+      columns: [
+        xText('Date', (s) => s.sale_date),
+        xText('Invoice', (s) => s.invoice_number),
+        xText('Customer', (s) => s.customer?.name || 'Walk-in'),
+        xText('Phone', (s) => s.customer?.phone),
+        xText('Branch', (s) => s.branch?.name),
+        xNum('Gas (kg)', (s) => Number(s.quantity_kg)),
+        xNum('Rate', (s) => Number(s.rate)),
+        xNum('Products', (s) => Number(s.products_amount) || ''),
+        xNum('Service charges', (s) => Number(s.service_charges) || ''),
+        xText('Service note', (s) => s.service_note),
+        xNum('Total', (s) => Number(s.total_amount)),
+        xNum('Paid at sale', (s) => Number(s.paid_amount)),
+        xNum('Due', (s) => Number(s.total_amount) - Number(s.paid_amount)),
+        xText('Payment method', (s) => s.payment_method),
+      ],
+      rows: visibleSales,
+    }]);
+
   return (
     <div className="space-y-6 fade-in-up">
       {/* Page Header */}
@@ -92,14 +117,17 @@ const GasSale = () => {
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Gas Sale</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">Loose gas filled by kg in the customer's own cylinder</p>
         </div>
-        {can('gas-sales.create') && (<button onClick={() => setFormSale(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
+        <div className="page-actions">
+          <ExcelButton onExport={exportExcel} count={visibleSales.length} />
+          {can('gas-sales.create') && (<button onClick={() => setFormSale(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
           <FaPlus size={12} />
           <span>New Gas Sale</span>
         </button>)}
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="filter-bar flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-auto">
           <FaSearch className="absolute left-3.5 top-3 text-slate-400 dark:text-slate-500" size={14} />
           <input
@@ -165,7 +193,7 @@ const GasSale = () => {
         </div>
       ) : (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-          <table className="w-full">
+          <CardTable className="w-full">
             <thead className="bg-slate-50 dark:bg-slate-800/60">
               <tr>
                 <th className={thClass}>Date</th>
@@ -206,6 +234,12 @@ const GasSale = () => {
                           + {s.product_items.reduce((n, p) => n + p.quantity, 0)} product(s) · {formatCurrency(Number(s.products_amount))}
                         </div>
                       )}
+                      {/* Service / repair charges on the same bill */}
+                      {Number(s.service_charges) > 0 && (
+                        <div className="text-[11px] text-slate-400" title={s.service_note || undefined}>
+                          + service · {formatCurrency(Number(s.service_charges))}
+                        </div>
+                      )}
                     </td>
                     <td className={`${tdClass} text-right`}>{formatCurrency(Number(s.rate))}</td>
                     <td className={`${tdClass} text-right font-bold`}>{formatCurrency(Number(s.total_amount))}</td>
@@ -233,7 +267,7 @@ const GasSale = () => {
                 );
               })}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
 

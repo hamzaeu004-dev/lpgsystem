@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import ExcelButton from '../common/ExcelButton';
+import { downloadExcel, xNum, xText } from '../../utils/excel';
 import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaTimes, FaMoneyBillWave, FaUndo, FaTrash } from 'react-icons/fa';
+import { FaTimes, FaMoneyBillWave, FaUndo, FaTrash, FaPrint } from 'react-icons/fa';
+import SaleReceipt from '../sales/SaleReceipt';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { customerAPI } from '../../features/customers/customerAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
+import CardTable from '../common/CardTable';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7]';
@@ -21,20 +25,22 @@ const today = () => format(new Date(), 'yyyy-MM-dd');
 /**
  * Customer ledger: statement with running balance, pending empty cylinders,
  * receive a payment (collect dues) and take back pending empties.
+ * startWithPayment: open with the payment form ready (customer came only to pay).
  */
-const CustomerKhata = ({ customer, onClose, onChanged }) => {
+const CustomerKhata = ({ customer, startWithPayment = false, onClose, onChanged }) => {
   const { shops } = useSelector((state) => state.shops);
 
   const [ledger, setLedger] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [receipt, setReceipt] = useState(null); // { type, id } of the bill being printed
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
 
-  const [activeForm, setActiveForm] = useState(null); // null | 'payment' | 'return'
+  const [activeForm, setActiveForm] = useState(startWithPayment ? 'payment' : null); // null | 'payment' | 'return'
   const [saving, setSaving] = useState(false);
 
   const [paymentForm, setPaymentForm] = useState({
-    branch_id: shops[0]?.id || '',
+    branch_id: customer.branch_id || shops[0]?.id || '', // the customer's branch
     amount: '',
     payment_date: today(),
     payment_method: 'cash',
@@ -44,7 +50,7 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
   const [returnForm, setReturnForm] = useState({
     key: '', // "cylinderSizeId-regulator" from the pending list
     quantity: 1,
-    branch_id: shops[0]?.id || '',
+    branch_id: customer.branch_id || shops[0]?.id || '',
     return_date: today(),
   });
 
@@ -165,14 +171,46 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
 
   const summary = ledger?.summary;
 
+  // Download the ledger (for the selected dates) and empty cylinder returns as Excel
+  const exportExcel = () =>
+    downloadExcel(`ledger-${customer.name.replace(/[^a-z0-9]+/gi, '-')}${from || to ? `-${from || 'start'}-to-${to || 'today'}` : ''}`, [{
+      name: 'Ledger',
+      columns: [
+        xText('Date', (t) => t.date),
+        xText('Invoice', (t) => t.invoice_number),
+        xText('Detail', (t) => t.description),
+        xText('Method', (t) => t.payment_method),
+        xText('Reference', (t) => t.reference_no),
+        xText('Branch', (t) => t.branch),
+        xNum('Bill', (t) => (t.debit ? Number(t.debit) : '')),
+        xNum('Paid', (t) => (t.credit ? Number(t.credit) : '')),
+        xNum('Balance', (t) => Number(t.balance)),
+      ],
+      // First row: balance before the "from" date
+      rows: [
+        { __bold: true, description: from ? `Opening balance (before ${from})` : 'Opening balance', balance: ledger.opening_balance },
+        ...ledger.transactions,
+      ],
+    }, {
+      name: 'Empty returns',
+      columns: [
+        xText('Date', (r) => r.return_date),
+        xText('Cylinder', (r) => `${r.cylinder_size?.name} (${Number(r.cylinder_size?.weight)} kg)`),
+        xText('Regulator', (r) => r.regulator_number),
+        xNum('Qty', (r) => Number(r.quantity)),
+        xText('Branch', (r) => r.branch?.name),
+      ],
+      rows: returns,
+    }]);
+
   return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative my-auto w-full max-w-4xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+          className="relative my-auto w-full max-w-4xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
         >
           {/* Header */}
           <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
@@ -233,8 +271,9 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
             <form onSubmit={handlePaymentSubmit} className="mt-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
               <div>
                 <label className={labelClass}>Amount</label>
-                <input type="number" required min="0.01" step="0.01" max={summary?.current_balance} value={paymentForm.amount}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })} className={inputClass} />
+                <input type="number" required autoFocus min="0.01" step="0.01" max={summary?.current_balance} value={paymentForm.amount}
+                  onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })} placeholder="Enter amount"
+                  className={`${inputClass} !border-emerald-500 font-bold`} />
               </div>
               <div>
                 <label className={labelClass}>Method</label>
@@ -246,7 +285,7 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
               </div>
               <div>
                 <label className={labelClass}>Branch</label>
-                <select required value={paymentForm.branch_id} onChange={(e) => setPaymentForm({ ...paymentForm, branch_id: e.target.value })} className={`${inputClass} cursor-pointer`}>
+                <select required disabled={Boolean(customer.branch_id)} value={paymentForm.branch_id} onChange={(e) => setPaymentForm({ ...paymentForm, branch_id: e.target.value })} className={`${inputClass} cursor-pointer`}>
                   {shops.map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
@@ -290,7 +329,7 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
               </div>
               <div>
                 <label className={labelClass}>Received at Branch</label>
-                <select required value={returnForm.branch_id} onChange={(e) => setReturnForm({ ...returnForm, branch_id: e.target.value })} className={`${inputClass} cursor-pointer`}>
+                <select required disabled={Boolean(customer.branch_id)} value={returnForm.branch_id} onChange={(e) => setReturnForm({ ...returnForm, branch_id: e.target.value })} className={`${inputClass} cursor-pointer`}>
                   {shops.map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
@@ -311,11 +350,11 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
 
           {/* Date filter */}
           <div className="mt-6 flex flex-wrap items-end gap-3">
-            <div>
+            <div className="w-[calc(50%-6px)] sm:w-auto">
               <label className={labelClass}>From</label>
               <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} />
             </div>
-            <div>
+            <div className="w-[calc(50%-6px)] sm:w-auto">
               <label className={labelClass}>To</label>
               <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputClass} />
             </div>
@@ -324,6 +363,9 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
                 Clear
               </button>
             )}
+            <div className="ml-auto pb-0.5">
+              <ExcelButton onExport={exportExcel} count={ledger?.transactions?.length ?? 0} />
+            </div>
           </div>
 
           {/* Statement */}
@@ -333,7 +375,7 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
             ) : !ledger || ledger.transactions.length === 0 ? (
               <p className="p-6 text-center text-sm text-slate-500">No entries for this period.</p>
             ) : (
-              <table className="w-full">
+              <CardTable className="w-full">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 sticky top-0">
                   <tr>
                     <th className={thClass}>Date</th>
@@ -367,8 +409,15 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
                       <td className={`${tdClass} text-right text-emerald-600 dark:text-emerald-400`}>{t.credit ? formatCurrency(Number(t.credit)) : ''}</td>
                       <td className={`${tdClass} text-right font-bold`}>{formatCurrency(t.balance)}</td>
                       <td className="px-2">
+                        {/* A sale bill can be printed from here */}
+                        {t.type === 'debit' && t.bill_type && (
+                          <button onClick={() => setReceipt({ type: t.bill_type, id: t.bill_id })} title="Print bill"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                            <FaPrint size={12} />
+                          </button>
+                        )}
                         {/* Only a payment received on its own (not with a sale) can be deleted here */}
-                        {t.type === 'credit' && !t.invoice_number && (
+                        {t.type === 'credit' && !t.bill_type && (
                           can('customer-payments.delete') && (<button onClick={() => handleDeletePayment(t)} title="Delete this payment"
                             className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
                             <FaTrash size={11} />
@@ -378,12 +427,12 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             )}
           </div>
 
           {summary && (
-            <div className="mt-3 flex justify-end gap-6 text-sm">
+            <div className="mt-3 flex flex-wrap justify-end gap-x-6 gap-y-1 text-sm">
               <span>Total Bills: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(summary.total_debit)}</strong></span>
               <span>Total Paid: <strong className="text-emerald-600 dark:text-emerald-400">{formatCurrency(summary.total_credit)}</strong></span>
               <span>Closing: <strong>{formatCurrency(summary.closing_balance)}</strong></span>
@@ -395,7 +444,7 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
             <div className="mt-6">
               <p className={`${labelClass} mb-2`}>Empty cylinders returned</p>
               <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto max-h-56 overflow-y-auto">
-                <table className="w-full">
+                <CardTable className="w-full">
                   <thead className="bg-slate-50 dark:bg-slate-800/60 sticky top-0">
                     <tr>
                       <th className={thClass}>Date</th>
@@ -423,11 +472,12 @@ const CustomerKhata = ({ customer, onClose, onChanged }) => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </CardTable>
               </div>
             </div>
           )}
         </motion.div>
+        {receipt && <SaleReceipt type={receipt.type} saleId={receipt.id} onClose={() => setReceipt(null)} />}
       </div>
     </AnimatePresence>,
     document.body

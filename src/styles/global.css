@@ -226,6 +226,7 @@ textarea {
   background-color: #1f2937 !important;
   border-color: #374151 !important;
   color: #ffffff !important;
+  color-scheme: dark;   /* white calendar icon on date fields */
 }
 
 /* Disable spin buttons on number inputs */
@@ -455,6 +456,172 @@ aside a.bg-\[\#C62828\] span.bg-white,
 aside a.bg-\[\#9B1C1C\] span.bg-white {
   background-color: #ffffff !important;
   color: #9B1C1C !important;
+}
+
+/* ========== RESPONSIVE (phones and small tablets) ========== */
+/* Full height of the visible screen (a phone's address bar is not counted) */
+.app-shell {
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Search + buttons in a page header */
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media screen and (max-width: 767px) {
+  .page-actions {
+    flex-wrap: wrap;
+  }
+
+  .card-premium {
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .card-premium > .text-2xl {
+    font-size: 18px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Phones, tablets and small laptops: table rows as cards, each value with its heading above it */
+@media screen and (max-width: 1279px) {
+  .card-table,
+  .card-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .card-table thead {
+    display: none;
+  }
+
+  .card-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px 14px;
+    padding: 14px;
+  }
+
+  .card-table tbody td:not(.hidden) {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .card-table tbody td:not(.hidden)::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-family: 'Josefin Sans', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .card-table tbody td[data-label='']::before {
+    display: none;
+  }
+
+  .card-table tbody td:empty {
+    display: none;
+  }
+
+  .card-table tbody td[data-cell='wide'],
+  .card-table tbody td[data-cell='actions'] {
+    grid-column: 1 / -1;
+  }
+
+  /* Buttons big enough for a finger */
+  .card-table td[data-cell='actions'] button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* Tablet and small laptop: four values in a row */
+@media screen and (min-width: 640px) and (max-width: 1279px) {
+  .card-table tbody tr {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media screen and (max-width: 639px) {
+  /* 16px text: the iPhone does not zoom in when a field is tapped */
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px !important;
+    min-width: 0;
+  }
+
+  /* Small tables that stay tables */
+  table:not(.card-table) th,
+  table:not(.card-table) td {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+
+  .page-actions > .relative {
+    width: 100%;
+  }
+
+  .page-actions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 10px 12px;
+  }
+
+  /* Filters: search on its own line, the rest two in a row */
+  .filter-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .filter-bar > * {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .filter-bar > div {
+    grid-column: 1 / -1;
+  }
+
+  /* Cancel / Save share the full width */
+  .form-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .form-actions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+/* Laptop: less space between columns, so the last column (Actions) fits */
+@media screen and (min-width: 1280px) and (max-width: 1535px) {
+  main table th,
+  main table td {
+    padding-left: 9px !important;
+    padding-right: 9px !important;
+  }
 }
 
 /* ========== RECEIPT PAPER: always white with black ink, even in dark mode ========== */

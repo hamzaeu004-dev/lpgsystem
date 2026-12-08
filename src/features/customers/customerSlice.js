@@ -1,11 +1,11 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { customerAPI } from './customerAPI';
 
-// Argument: a type string ('domestic' / 'commercial'), or { type, month } for the Customers page
+// Argument: a type string ('domestic' / 'commercial'), or { type, month, branch_id } for the Customers page
 export const fetchCustomers = createAsyncThunk('customers/fetchAll', async (arg, { rejectWithValue }) => {
   try {
-    const { type, month } = typeof arg === 'object' && arg !== null ? arg : { type: arg };
-    const res = await customerAPI.getAll(type, month);
+    const { type, month, branch_id: branchId } = typeof arg === 'object' && arg !== null ? arg : { type: arg };
+    const res = await customerAPI.getAll(type, month, branchId);
     // each customer has "balance" (amount owed) and cylinders_home / cylinders_shop (taken in that month)
     return res.data;
   } catch (error) {

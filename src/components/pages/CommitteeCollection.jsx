@@ -21,6 +21,7 @@ import {
   FaTimes
 } from 'react-icons/fa';
 import toast from 'react-hot-toast';
+import CardTable from '../common/CardTable';
 
 // ---------- Committee-only UI helpers (kept local so this page stays independent) ----------
 const fmt = (n) => `Rs. ${Number(n || 0).toLocaleString()}`;
@@ -35,13 +36,13 @@ const TONE = {
 };
 
 const StatCard = ({ icon: Icon, label, value, hint, tone = 'slate' }) => (
-  <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-white dark:border-slate-800 shadow-soft flex items-start gap-4 min-w-0">
+  <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-5 rounded-2xl border border-white dark:border-slate-800 shadow-soft flex items-start gap-4 min-w-0">
     <div className="min-w-0 flex-1">
       <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{label}</p>
-      <p className="text-[26px] leading-tight font-semibold text-slate-800 dark:text-white mt-2 tracking-tight tabular-nums break-words">{value}</p>
+      <p className="text-lg sm:text-[26px] leading-tight sm:leading-tight font-semibold text-slate-800 dark:text-white mt-2 tracking-tight tabular-nums break-words">{value}</p>
       {hint && <p className={`text-xs font-medium mt-1 ${TONE[tone].text}`}>{hint}</p>}
     </div>
-    <div className={`w-12 h-12 rounded-full flex items-center justify-center text-lg shrink-0 ${TONE[tone].icon}`}>
+    <div className={`w-12 h-12 rounded-full hidden sm:flex items-center justify-center text-lg shrink-0 ${TONE[tone].icon}`}>
       <Icon />
     </div>
   </div>
@@ -99,7 +100,7 @@ const Modal = ({ title, subtitle, icon: Icon, onClose, children, maxWidth = 'max
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto"
     >
       <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full ${maxWidth} shadow-2xl my-auto text-slate-900 dark:text-white`}>
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
@@ -699,14 +700,14 @@ const CommitteeCollection = () => {
 
       {/* Stat cards */}
       {activeTab === 'owner_lenden' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
           <StatCard icon={FaArrowDown} tone="amber" label="Total Borrowed" value={fmt(totalBorrowedInitial)} hint={`Paid back ${fmt(totalBorrowedReturned)}`} />
           <StatCard icon={FaExclamationCircle} tone="rose" label="Remaining Payable" value={fmt(totalPayableRemaining)} hint="Owner still has to pay" />
           <StatCard icon={FaArrowUp} tone="blue" label="Total Lent" value={fmt(totalLentInitial)} hint={`Received back ${fmt(totalLentReturned)}`} />
           <StatCard icon={FaWallet} tone="emerald" label="Remaining Receivable" value={fmt(totalReceivableRemaining)} hint="Owner still has to receive" />
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
           <StatCard icon={FaCalendarDay} tone="emerald" label="Today's Collection" value={fmt(todayCollectedAmount)} hint={`${todayCollections.length} ${todayCollections.length === 1 ? 'entry' : 'entries'} today`} />
           <StatCard icon={FaCheckCircle} tone="blue" label="Paid This Month" value={`${paidCount} / ${members.length}`} hint={currentMonthLabel} />
           <StatCard icon={FaExclamationCircle} tone="rose" label="Pending Dues" value={`${unpaidCount} ${unpaidCount === 1 ? 'member' : 'members'}`} hint={`${fmt(totalPendingBalance)} outstanding`} />
@@ -780,7 +781,7 @@ const CommitteeCollection = () => {
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+              <CardTable className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 uppercase text-[10px] tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className={thCls}>Member</th>
@@ -839,7 +840,7 @@ const CommitteeCollection = () => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             </div>
           ))}
 
@@ -861,7 +862,7 @@ const CommitteeCollection = () => {
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+              <CardTable className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 uppercase text-[10px] tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className={thCls}>Receipt #</th>
@@ -896,7 +897,7 @@ const CommitteeCollection = () => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             </div>
           ))}
 
@@ -917,7 +918,7 @@ const CommitteeCollection = () => {
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+              <CardTable className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 uppercase text-[10px] tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className={thCls}>Party</th>
@@ -1016,7 +1017,7 @@ const CommitteeCollection = () => {
                     );
                   })}
                 </tbody>
-              </table>
+              </CardTable>
             </div>
           ))}
       </div>
@@ -1151,7 +1152,7 @@ const CommitteeCollection = () => {
           onClick={(e) => {
             if (e.target === e.currentTarget) setSelectedReceipt(null);
           }}
-          className="fixed inset-0 z-[9999] flex flex-col items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto"
+          className="fixed inset-0 z-[9999] flex flex-col items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto"
         >
           <div onClick={(e) => e.stopPropagation()} className="relative my-auto w-full max-w-sm">
             <div
@@ -1399,7 +1400,7 @@ const CommitteeCollection = () => {
             {selectedPartyTxns.length === 0 ? (
               <p className="p-8 text-center text-slate-400 text-xs">No repayment transactions recorded yet.</p>
             ) : (
-              <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+              <CardTable className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
                 <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[10px] uppercase tracking-wider font-bold text-slate-500">
                   <tr>
                     <th className="px-3 py-2.5">Date</th>
@@ -1422,7 +1423,7 @@ const CommitteeCollection = () => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             )}
           </div>
 

@@ -159,12 +159,12 @@ const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
       {/* Open a cylinder */}
       {modalOpen && createPortal(
         <AnimatePresence>
-          <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative my-auto w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+              className="relative my-auto w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
             >
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
                 <div>
@@ -194,7 +194,7 @@ const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
                   <div>
                     <label className={labelClass}>Cylinder</label>
                     <select required value={form.cylinder_size_id} onChange={(e) => setForm({ ...form, cylinder_size_id: e.target.value })} className={`${inputClass} cursor-pointer`}>
-                      <option value="">Select size</option>
+                      <option value="">Select weight</option>
                       {sizes.filter((s) => s.status).map((s) => (
                         <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
                       ))}
@@ -208,7 +208,7 @@ const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
                     </select>
                   </div>
                 </div>
-                <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
                   <button type="button" onClick={() => setModalOpen(false)}
                     className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
                     Cancel

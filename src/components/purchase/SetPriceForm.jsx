@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { purchaseAPI } from '../../features/purchases/purchaseAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
+import CardTable from '../common/CardTable';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -74,12 +75,12 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
 
   return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+          className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
         >
           <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
@@ -104,7 +105,7 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
 
             {/* Items received (stock is already added) */}
             <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto">
-              <table className="w-full">
+              <CardTable className="w-full">
                 <thead className="bg-slate-50 dark:bg-slate-800/60">
                   <tr>
                     <th className={thClass}>Cylinder</th>
@@ -148,7 +149,7 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             </div>
             <div className="text-right text-sm">
               Bill: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(totalAmount)}</strong>
@@ -180,7 +181,7 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
               </div>
             </div>
 
-            <div className="pt-2 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-2 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={onClose}
                 className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
                 Cancel

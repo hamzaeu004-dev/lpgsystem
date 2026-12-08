@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import ExcelButton from '../common/ExcelButton';
+import { downloadExcel, xNum, xText, fileDate } from '../../utils/excel';
 import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector, useDispatch } from 'react-redux';
@@ -12,6 +14,7 @@ import { formatCurrency } from '../../utils/helpers';
 import CylinderSaleForm from '../sales/CylinderSaleForm';
 import SaleReceipt from '../sales/SaleReceipt';
 import { FaPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaPrint } from 'react-icons/fa';
+import CardTable from '../common/CardTable';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -71,12 +74,11 @@ const CylinderSale = () => {
     dispatch(fetchCustomers());
   };
 
-  // A new bill opens its printable slip right away
-  const handleSaved = (newSaleId) => {
+  // Saving only closes the form; the bill can be printed later from the list or the customer ledger
+  const handleSaved = () => {
     setFormSale(undefined);
     setDetailSale(null);
     reloadAfterChange();
-    if (newSaleId) setReceiptId(newSaleId);
   };
 
   const handleDelete = async (s) => {
@@ -96,6 +98,27 @@ const CylinderSale = () => {
     fn();
   };
 
+  // Download the sales shown (with filters / search) as Excel
+  const exportExcel = () =>
+    downloadExcel(`cylinder-sales-${fileDate()}`, [{
+      name: 'Cylinder Sales',
+      columns: [
+        xText('Date', (s) => s.sale_date),
+        xText('Invoice', (s) => s.invoice_number),
+        xText('Customer', (s) => s.customer?.name),
+        xText('Phone', (s) => s.customer?.phone),
+        xText('Branch', (s) => s.branch?.name),
+        xNum('Cylinders', (s) => s.total_cylinders),
+        xNum('Pending empty', (s) => s.pending_empties),
+        xNum('Products', (s) => Number(s.products_amount) || ''),
+        xNum('Service charges', (s) => Number(s.service_charges) || ''),
+        xNum('Bill', (s) => Number(s.total_amount)),
+        xNum('Paid at sale', (s) => Number(s.paid_amount)),
+        xNum('Due', (s) => Number(s.due_amount)),
+      ],
+      rows: visibleSales,
+    }]);
+
   return (
     <div className="space-y-6 fade-in-up">
       {/* Page Header */}
@@ -104,14 +127,17 @@ const CylinderSale = () => {
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Cylinder Sale</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">Filled cylinders sold to registered customers</p>
         </div>
-        {can('cylinder-sales.create') && (<button onClick={() => setFormSale(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
+        <div className="page-actions">
+          <ExcelButton onExport={exportExcel} count={visibleSales.length} />
+          {can('cylinder-sales.create') && (<button onClick={() => setFormSale(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
           <FaPlus size={12} />
           <span>New Sale</span>
         </button>)}
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="filter-bar flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-auto">
           <FaSearch className="absolute left-3.5 top-3 text-slate-400 dark:text-slate-500" size={14} />
           <input
@@ -176,7 +202,7 @@ const CylinderSale = () => {
         </div>
       ) : (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-          <table className="w-full">
+          <CardTable className="w-full">
             <thead className="bg-slate-50 dark:bg-slate-800/60">
               <tr>
                 <th className={thClass}>Date</th>
@@ -197,7 +223,7 @@ const CylinderSale = () => {
                   <td className={tdClass}>{s.sale_date}</td>
                   <td className={`${tdClass} font-mono text-xs font-bold`}>{s.invoice_number}</td>
                   <td className={tdClass}>
-                    <div className="font-semibold flex items-center gap-1.5">
+                    <div className="font-semibold flex flex-wrap lg:flex-nowrap items-center gap-1.5">
                       {s.customer?.name}
                       {/* Home / Shop is chosen on each cylinder row; a sale can have both */}
                       {saleForList(s.items).map((f) => (
@@ -234,19 +260,19 @@ const CylinderSale = () => {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
 
       {/* Bill detail */}
       {detailSale && createPortal(
         <AnimatePresence>
-          <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative my-auto w-full max-w-3xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+              className="relative my-auto w-full max-w-3xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
             >
               <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
                 <div>
@@ -262,7 +288,7 @@ const CylinderSale = () => {
               </div>
 
               <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto">
-                <table className="w-full">
+                <CardTable className="w-full">
                   <thead className="bg-slate-50 dark:bg-slate-800/60">
                     <tr>
                       <th className={thClass}>Cylinder</th>
@@ -302,7 +328,7 @@ const CylinderSale = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </CardTable>
               </div>
 
               {/* Products sold on the same bill */}
@@ -331,6 +357,17 @@ const CylinderSale = () => {
                 </div>
               )}
 
+              {/* Service / repair charges on the same bill */}
+              {Number(detailSale.service_charges) > 0 && (
+                <div className="mt-3 flex items-center justify-between px-4 py-2.5 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm">
+                  <div>
+                    <span className="font-semibold">Service charges</span>
+                    {detailSale.service_note && <span className="text-slate-500"> · {detailSale.service_note}</span>}
+                  </div>
+                  <strong>{formatCurrency(Number(detailSale.service_charges))}</strong>
+                </div>
+              )}
+
               <div className="mt-4 space-y-1 text-sm text-right">
                 <div>Bill: <strong>{formatCurrency(Number(detailSale.total_amount))}</strong></div>
                 <div>
@@ -346,7 +383,7 @@ const CylinderSale = () => {
                 {detailSale.description && <div className="text-xs text-slate-500">Note: {detailSale.description}</div>}
               </div>
 
-              <div className="mt-5 pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="mt-5 pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
                 <button onClick={() => setReceiptId(detailSale.id)}
                   className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
                   <FaPrint /> Print

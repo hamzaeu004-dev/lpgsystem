@@ -7,7 +7,7 @@ import { FaStore, FaPlus, FaSearch, FaMapMarkerAlt, FaPhoneAlt, FaTimes, FaEdit,
 import toast from 'react-hot-toast';
 import { fetchShops, createShop, updateShop, deleteShop } from '../../features/shops/shopSlice';
 
-const emptyForm = { name: '', code: '', address: '', phone: '' };
+const emptyForm = { name: '', code: '', address: '', phone: '', is_main: false };
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7]';
@@ -44,7 +44,7 @@ const Shops = () => {
 
   const openEditModal = (shop) => {
     setEditingShop(shop);
-    setForm({ name: shop.name, code: shop.code, address: shop.address || '', phone: shop.phone || '' });
+    setForm({ name: shop.name, code: shop.code, address: shop.address || '', phone: shop.phone || '', is_main: Boolean(shop.is_main) });
     setIsModalOpen(true);
   };
 
@@ -60,6 +60,8 @@ const Shops = () => {
         toast.success(`Branch "${form.name}" created successfully!`);
       }
       setIsModalOpen(false);
+      // Making this branch main un-marks the old one on the server, so reload the list
+      if (form.is_main) dispatch(fetchShops());
     } catch {
       // Error message is already shown by the axios interceptor
     } finally {
@@ -95,7 +97,7 @@ const Shops = () => {
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">Manage LPG branches and see each branch's cylinder stock</p>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="page-actions">
           <div className="relative">
             <FaSearch className="absolute left-3.5 top-3 text-slate-400 dark:text-slate-500" size={14} />
             <input
@@ -130,6 +132,11 @@ const Shops = () => {
                     <div>
                       <h3 className="font-bold text-slate-900 dark:text-white text-lg">{shop.name}</h3>
                       <span className="font-mono text-xs text-[#9B1C1C] dark:text-red-400 font-extrabold">{shop.code.toUpperCase()}</span>
+                      {shop.is_main && (
+                        <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" title="Branch day books are sent here">
+                          Main branch
+                        </span>
+                      )}
                     </div>
                   </div>
                   <span className={`badge-premium ${shop.status ? 'badge-success' : 'badge-danger'}`}>
@@ -202,12 +209,12 @@ const Shops = () => {
       {/* Add / Edit Modal */}
       {isModalOpen && createPortal(
         <AnimatePresence>
-          <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative my-auto w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+              className="relative my-auto w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
             >
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
                 <h3 className="text-xl font-bold flex items-center space-x-2">
@@ -248,7 +255,20 @@ const Shops = () => {
                     onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputClass} />
                 </div>
 
-                <div className="pt-4 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+                <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input type="checkbox" checked={form.is_main} disabled={Boolean(editingShop?.is_main)}
+                    onChange={(e) => setForm({ ...form, is_main: e.target.checked })} className="mt-1 cursor-pointer" />
+                  <span>
+                    <span className="font-bold">Main branch (head office)</span>
+                    <span className="block text-xs text-slate-500 dark:text-slate-400">
+                      {editingShop?.is_main
+                        ? 'This is the main branch. To change it, edit another branch and make that one main.'
+                        : 'Other branches send their day book here. Only one branch can be main.'}
+                    </span>
+                  </span>
+                </label>
+
+                <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
                   <button type="button" onClick={() => setIsModalOpen(false)}
                     className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
                     Cancel

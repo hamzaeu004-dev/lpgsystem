@@ -9,6 +9,7 @@ import { purchaseAPI } from '../../features/purchases/purchaseAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import { can } from '../../utils/permissions';
+import RowField, { billRowClass } from '../common/RowField';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -31,8 +32,8 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
   const showPrice = can('cylinder-purchases.price') && !(isEdit && purchase.status === 'pending_price');
   // Row columns (12-column grid): wider when the price columns are hidden
   const col = showPrice
-    ? { size: 'col-span-3', reg: 'col-span-1', cond: 'col-span-2', qty: 'col-span-1' }
-    : { size: 'col-span-5', reg: 'col-span-2', cond: 'col-span-2', qty: 'col-span-2' };
+    ? { size: 'lg:col-span-3', reg: 'lg:col-span-1', cond: 'lg:col-span-2', qty: 'lg:col-span-1' }
+    : { size: 'lg:col-span-5', reg: 'lg:col-span-2', cond: 'lg:col-span-2', qty: 'lg:col-span-2' };
   const { shops } = useSelector((state) => state.shops);
   const { suppliers } = useSelector((state) => state.suppliers);
   const { sizes } = useSelector((state) => state.cylinders);
@@ -151,12 +152,12 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
 
   return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative my-auto w-full max-w-4xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+          className="relative my-auto w-full max-w-4xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
         >
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
@@ -216,7 +217,7 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
                 </button>
               </div>
 
-              <div className="hidden md:grid grid-cols-12 gap-2 mb-1 px-1">
+              <div className="hidden lg:grid grid-cols-12 gap-2 mb-1 px-1">
                 <span className={`${colLabel} ${col.size}`}>Cylinder</span>
                 <span className={`${colLabel} ${col.reg}`}>Reg</span>
                 <span className={`${colLabel} ${col.cond}`}>Condition</span>
@@ -232,35 +233,49 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
 
               <div className="space-y-2">
                 {items.map((item, index) => (
-                  <div key={index} className="grid grid-cols-12 gap-2 items-center">
-                    <select required value={item.cylinder_size_id} onChange={(e) => setItem(index, 'cylinder_size_id', e.target.value)}
-                      className={`${inputClass} !mt-0 ${col.size} cursor-pointer`}>
-                      <option value="">Size</option>
-                      {sizeOptions.map((s) => (
-                        <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
-                      ))}
-                    </select>
-                    <select value={item.regulator_number} onChange={(e) => setItem(index, 'regulator_number', e.target.value)}
-                      className={`${inputClass} !mt-0 ${col.reg} cursor-pointer !px-1`}>
-                      <option value={20}>20</option>
-                      <option value={22}>22</option>
-                    </select>
-                    <select value={item.condition} onChange={(e) => setItem(index, 'condition', e.target.value)}
-                      className={`${inputClass} !mt-0 ${col.cond} cursor-pointer`}>
-                      <option value="filled">Filled</option>
-                      <option value="empty">Empty</option>
-                    </select>
-                    <input type="number" required min="1" value={item.quantity} onChange={(e) => setItem(index, 'quantity', e.target.value)}
-                      className={`${inputClass} !mt-0 ${col.qty} !px-2`} title="Quantity" />
+                  <div key={index} className={billRowClass}>
+                    <RowField label="Cylinder" className={`col-span-4 ${col.size}`}>
+                      <select required value={item.cylinder_size_id} onChange={(e) => setItem(index, 'cylinder_size_id', e.target.value)}
+                        className={`${inputClass} !mt-0 cursor-pointer`}>
+                        <option value="">Weight</option>
+                        {sizeOptions.map((s) => (
+                          <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
+                        ))}
+                      </select>
+                    </RowField>
+                    <RowField label="Reg" className={`col-span-2 ${col.reg}`}>
+                      <select value={item.regulator_number} onChange={(e) => setItem(index, 'regulator_number', e.target.value)}
+                        className={`${inputClass} !mt-0 cursor-pointer lg:!px-1`}>
+                        <option value={20}>20</option>
+                        <option value={22}>22</option>
+                      </select>
+                    </RowField>
+                    <RowField label="Condition" className={`col-span-3 ${col.cond}`}>
+                      <select value={item.condition} onChange={(e) => setItem(index, 'condition', e.target.value)}
+                        className={`${inputClass} !mt-0 cursor-pointer`}>
+                        <option value="filled">Filled</option>
+                        <option value="empty">Empty</option>
+                      </select>
+                    </RowField>
+                    <RowField label="Qty" className={`col-span-3 ${col.qty}`}>
+                      <input type="number" required min="1" value={item.quantity} onChange={(e) => setItem(index, 'quantity', e.target.value)}
+                        className={`${inputClass} !mt-0 !px-2`} title="Quantity" />
+                    </RowField>
                     {showPrice && (
                     <>
-                    <input type="number" required min="0" step="0.01" placeholder="Per cylinder" value={item.cylinder_price}
-                      onChange={(e) => setItem(index, 'cylinder_price', e.target.value)} className={`${inputClass} !mt-0 col-span-2`}
-                      title="Price of one cylinder (or the full price if the supplier gives one price)" />
-                    <input type="number" min="0" step="0.01" placeholder={item.condition === 'empty' ? '-' : '0'} value={item.condition === 'empty' ? '' : item.gas_price}
-                      disabled={item.condition === 'empty'} onChange={(e) => setItem(index, 'gas_price', e.target.value)}
-                      className={`${inputClass} !mt-0 col-span-1 !px-2`} title="Gas price per cylinder (leave empty if included in cylinder price)" />
-                    <div className="col-span-1 text-right text-sm font-bold">{formatCurrency(rowTotal(item))}</div>
+                    <RowField label="Cylinder price" className="col-span-3 lg:col-span-2">
+                      <input type="number" required min="0" step="0.01" placeholder="Per cylinder" value={item.cylinder_price}
+                        onChange={(e) => setItem(index, 'cylinder_price', e.target.value)} className={`${inputClass} !mt-0`}
+                        title="Price of one cylinder (or the full price if the supplier gives one price)" />
+                    </RowField>
+                    <RowField label="Gas price" className="col-span-3 lg:col-span-1">
+                      <input type="number" min="0" step="0.01" placeholder={item.condition === 'empty' ? '-' : '0'} value={item.condition === 'empty' ? '' : item.gas_price}
+                        disabled={item.condition === 'empty'} onChange={(e) => setItem(index, 'gas_price', e.target.value)}
+                        className={`${inputClass} !mt-0 !px-2`} title="Gas price per cylinder (leave empty if included in cylinder price)" />
+                    </RowField>
+                    <RowField label="Total" className="col-span-5 lg:col-span-1 text-left lg:text-right">
+                      <div className="text-sm font-bold">{formatCurrency(rowTotal(item))}</div>
+                    </RowField>
                     </>
                     )}
                     <button type="button" disabled={items.length === 1} onClick={() => setItems((list) => list.filter((_, i) => i !== index))}
@@ -272,7 +287,7 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
                 ))}
               </div>
               {showPrice && <p className="mt-2 text-xs text-slate-400">One combined price? Put it in "Cylinder price" and leave "Gas price" empty.</p>}
-              <div className="mt-3 flex justify-end gap-6 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
+              <div className="mt-3 flex flex-wrap justify-end gap-x-6 gap-y-1 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
                 <span>Filled: <strong>{filledCount}</strong></span>
                 <span>Empty: <strong>{emptyCount}</strong></span>
                 {showPrice && <span>Bill: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(totalAmount)}</strong></span>}
@@ -306,7 +321,7 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
             </div>
             )}
 
-            <div className="pt-2 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-2 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={onClose}
                 className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
                 Cancel

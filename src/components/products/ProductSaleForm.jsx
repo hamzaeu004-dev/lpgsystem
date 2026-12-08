@@ -52,8 +52,11 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
   }, [dispatch]);
 
   const customerOptions = useMemo(
-    () => [...customers].filter((c) => c.status).sort((a, b) => a.name.localeCompare(b.name)),
-    [customers]
+    // Only the selected branch's customers (each customer belongs to one branch)
+    () => [...customers]
+      .filter((c) => c.status && c.branch_id === Number(form.branch_id))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [customers, form.branch_id]
   );
   const selectedCustomer = customers.find((c) => c.id === Number(form.customer_id));
 
@@ -117,12 +120,12 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
 
   return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+          className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
         >
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
@@ -195,7 +198,7 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
               <div>
                 <label className={labelClass}>Branch</label>
                 <select required value={form.branch_id} disabled={branches.length <= 1}
-                  onChange={(e) => setField('branch_id', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                  onChange={(e) => setForm((f) => ({ ...f, branch_id: e.target.value, customer_id: '' }))} className={`${inputClass} cursor-pointer`}>
                   <option value="">Select branch</option>
                   {branches.filter((b) => b.status || b.id === Number(form.branch_id)).map((b) => (
                     <option key={b.id} value={b.id}>{b.name}</option>
@@ -263,7 +266,7 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
               </div>
             </div>
 
-            <div className="pt-2 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-2 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={onClose}
                 className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
                 Cancel

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import PURCHASE_CATEGORIES from '../../config/purchaseCategories';
 import SALES_CATEGORIES from '../../config/salesCategories';
+import MILK_CATEGORIES from '../../config/milkCategories';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FaHome,
@@ -18,6 +19,7 @@ import {
   FaChevronLeft,
   FaChevronDown,
   FaFire,
+  FaTint,
   FaTruck,
   FaBoxOpen,
   FaUserShield
@@ -50,9 +52,17 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
     },
     { path: '/suppliers', label: 'Suppliers', icon: <FaTruck /> },
 
-    // Stock and money out
+    // Stock
     { path: '/cylinders', label: 'Assets & Stock', icon: <FaGasPump /> },
     { path: '/products', label: 'Products', icon: <FaBoxOpen /> },
+
+    // Milk (separate from gas)
+    {
+      path: '/milk',
+      label: 'Milk',
+      icon: <FaTint />,
+      children: MILK_CATEGORIES.map((c) => ({ path: c.path, label: c.label }))
+    },
     { path: '/expense', label: 'Expense', icon: <FaWallet /> },
 
     // Setup, other and reports

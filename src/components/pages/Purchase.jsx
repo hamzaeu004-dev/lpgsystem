@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import ExcelButton from '../common/ExcelButton';
+import { downloadExcel, xNum, xText, fileDate } from '../../utils/excel';
 import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector, useDispatch } from 'react-redux';
@@ -12,6 +14,7 @@ import { formatCurrency } from '../../utils/helpers';
 import PurchaseForm from '../purchase/PurchaseForm';
 import SetPriceForm from '../purchase/SetPriceForm';
 import { FaPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaTag } from 'react-icons/fa';
+import CardTable from '../common/CardTable';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -109,6 +112,27 @@ const Purchase = () => {
     fn();
   };
 
+  // Download the purchases shown as Excel (prices only for users who may see them)
+  const exportExcel = () =>
+    downloadExcel(`gas-purchases-${fileDate()}`, [{
+      name: 'Gas Purchases',
+      columns: [
+        xText('Date', (p) => p.purchase_date),
+        xText('Invoice', (p) => p.invoice_number),
+        xText('Supplier', (p) => p.supplier?.name),
+        xText('Branch', (p) => p.branch?.name),
+        xNum('Cylinders', (p) => totalCylinders(p)),
+        xNum('Gas (kg)', (p) => Number(p.total_kg)),
+        ...(canPrice ? [
+          xNum('Rate/kg', (p) => (isPending(p) ? '' : Number(p.rate_per_kg))),
+          xNum('Bill', (p) => (isPending(p) ? '' : Number(p.total_amount))),
+          xNum('Paid', (p) => Number(p.paid_amount)),
+        ] : []),
+        xText('Status', (p) => (isPending(p) ? 'Price pending' : '')),
+      ],
+      rows: visiblePurchases,
+    }]);
+
   return (
     <div className="space-y-6 fade-in-up">
       {/* Page Header */}
@@ -117,14 +141,17 @@ const Purchase = () => {
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">LPG Purchase</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">Gas refills from the plant, billed by kg</p>
         </div>
-        {can('gas-purchases.create') && (<button onClick={() => setFormPurchase(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
+        <div className="page-actions">
+          <ExcelButton onExport={exportExcel} count={visiblePurchases.length} />
+          {can('gas-purchases.create') && (<button onClick={() => setFormPurchase(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
           <FaPlus size={12} />
           <span>New Purchase</span>
         </button>)}
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="filter-bar flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-auto">
           <FaSearch className="absolute left-3.5 top-3 text-slate-400 dark:text-slate-500" size={14} />
           <input
@@ -199,7 +226,7 @@ const Purchase = () => {
         </div>
       ) : (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-          <table className="w-full">
+          <CardTable className="w-full">
             <thead className="bg-slate-50 dark:bg-slate-800/60">
               <tr>
                 <th className={thClass}>Date</th>
@@ -246,19 +273,19 @@ const Purchase = () => {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
 
       {/* Bill detail */}
       {detailPurchase && createPortal(
         <AnimatePresence>
-          <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+              className="relative my-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
             >
               <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
                 <div>
@@ -274,7 +301,7 @@ const Purchase = () => {
               </div>
 
               <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto">
-                <table className="w-full">
+                <CardTable className="w-full">
                   <thead className="bg-slate-50 dark:bg-slate-800/60">
                     <tr>
                       <th className={thClass}>Cylinder</th>
@@ -295,7 +322,7 @@ const Purchase = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </CardTable>
               </div>
 
               {isPending(detailPurchase) || !canPrice ? (
@@ -321,7 +348,7 @@ const Purchase = () => {
               </div>
               )}
 
-              <div className="mt-5 pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="mt-5 pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
                 {can('gas-purchases.delete') && (<button onClick={() => handleDelete(detailPurchase)}
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-sm font-semibold hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
                   <FaTrash size={12} /> Delete

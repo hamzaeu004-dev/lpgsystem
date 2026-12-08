@@ -69,6 +69,12 @@ const SaleReceipt = ({ type, saleId, onClose }) => {
       total: p.total_price,
     }));
 
+  // Optional service / repair charges on the bill, printed as the last line
+  const serviceLines = (s) =>
+    Number(s.service_charges) > 0
+      ? [{ key: 'service', name: 'Service Charges', note: s.service_note || null, qty: 1, rate: s.service_charges, total: s.service_charges }]
+      : [];
+
   useEffect(() => {
     let active = true;
     const api = { gas: gasSaleAPI, product: productSaleAPI }[type] || cylinderSaleAPI;
@@ -100,9 +106,10 @@ const SaleReceipt = ({ type, saleId, onClose }) => {
             items: [
               // No gas line on a products-only bill (0 kg)
               ...(Number(s.quantity_kg) > 0
-                ? [{ key: 'gas', name: 'LPG Gas', note: null, qty: `${Number(s.quantity_kg)}kg`, rate: s.rate, total: Number(s.total_amount) - Number(s.products_amount || 0) }]
+                ? [{ key: 'gas', name: 'LPG Gas', note: null, qty: `${Number(s.quantity_kg)}kg`, rate: s.rate, total: Number(s.total_amount) - Number(s.products_amount || 0) - Number(s.service_charges || 0) }]
                 : []),
               ...productLines(s),
+              ...serviceLines(s),
             ],
           });
         } else {
@@ -126,7 +133,7 @@ const SaleReceipt = ({ type, saleId, onClose }) => {
               // Price of one cylinder (also correct for per-kg sales)
               rate: Number(i.total_price) / (Number(i.quantity) || 1),
               total: i.total_price,
-            })).concat(productLines(s)),
+            })).concat(productLines(s), serviceLines(s)),
           });
         }
       })
@@ -141,7 +148,7 @@ const SaleReceipt = ({ type, saleId, onClose }) => {
   const due = Number(bill?.due) || 0;
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
       <div className="my-auto flex flex-col items-center gap-3">
         {/* The paper slip (only this is printed) */}
         <div

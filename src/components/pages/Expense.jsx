@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import ExcelButton from '../common/ExcelButton';
+import { downloadExcel, xNum, xText, fileDate } from '../../utils/excel';
 import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector, useDispatch } from 'react-redux';
@@ -10,6 +12,7 @@ import { expenseAPI } from '../../features/expense/expenseAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS, EXPENSE_CATEGORIES } from '../../utils/constants';
 import { FaPlus, FaSearch, FaTimes, FaEdit, FaTrash } from 'react-icons/fa';
+import CardTable from '../common/CardTable';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -135,6 +138,23 @@ const Expense = () => {
 
   const topCategories = (summary?.by_category || []).slice(0, 4);
 
+  // Download the expenses shown (with filters / search) as Excel
+  const exportExcel = () =>
+    downloadExcel(`expenses-${fileDate()}`, [{
+      name: 'Expenses',
+      columns: [
+        xText('Date', (e) => e.expense_date),
+        xText('Title', (e) => e.title),
+        xText('Category', (e) => e.category),
+        xText('Branch', (e) => e.branch?.name || 'General'),
+        xText('Paid by', (e) => methodLabel(e.payment_method)),
+        xText('Reference', (e) => e.reference_no),
+        xNum('Amount', (e) => Number(e.amount)),
+        xText('Description', (e) => e.description),
+      ],
+      rows: visibleExpenses,
+    }]);
+
   return (
     <div className="space-y-6 fade-in-up">
       {/* Page Header */}
@@ -143,14 +163,17 @@ const Expense = () => {
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Expenses</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">Fuel, salary, rent and other shop costs</p>
         </div>
-        {can('expenses.create') && (<button onClick={openAdd} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
+        <div className="page-actions">
+          <ExcelButton onExport={exportExcel} count={visibleExpenses.length} />
+          {can('expenses.create') && (<button onClick={openAdd} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
           <FaPlus size={12} />
           <span>Add Expense</span>
         </button>)}
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="filter-bar flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-auto">
           <FaSearch className="absolute left-3.5 top-3 text-slate-400 dark:text-slate-500" size={14} />
           <input
@@ -227,7 +250,7 @@ const Expense = () => {
         </div>
       ) : (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-          <table className="w-full">
+          <CardTable className="w-full">
             <thead className="bg-slate-50 dark:bg-slate-800/60">
               <tr>
                 <th className={thClass}>Date</th>
@@ -270,19 +293,19 @@ const Expense = () => {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
 
       {/* Add / Edit modal */}
       {isModalOpen && createPortal(
         <AnimatePresence>
-          <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative my-auto w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+              className="relative my-auto w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
             >
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
                 <h3 className="text-xl font-bold">{editing ? 'Edit Expense' : 'Add Expense'}</h3>
@@ -348,7 +371,7 @@ const Expense = () => {
                   <input type="text" value={form.description} onChange={(e) => setField('description', e.target.value)} className={inputClass} />
                 </div>
 
-                <div className="pt-4 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
                   <button type="button" onClick={() => setIsModalOpen(false)}
                     className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
                     Cancel

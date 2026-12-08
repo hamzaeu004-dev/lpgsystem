@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import ExcelButton from '../common/ExcelButton';
+import { downloadExcel, xNum, xText } from '../../utils/excel';
 import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
+import { useSelector } from 'react-redux';
+import { getCurrentUser } from '../../utils/authHelper';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaTimes, FaMoneyBillWave, FaTrash } from 'react-icons/fa';
 import toast from 'react-hot-toast';
@@ -8,6 +12,7 @@ import { format } from 'date-fns';
 import { supplierAPI } from '../../features/suppliers/supplierAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
+import CardTable from '../common/CardTable';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7]';
@@ -27,12 +32,18 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
 
+  // Which branch's cash paid the supplier (for that branch's Day Book). Branch users always pay from their own branch.
+  const { shops = [] } = useSelector((state) => state.shops || {});
+  const currentUser = getCurrentUser();
+  const lockedBranchId = (!currentUser.is_super_admin && currentUser.branch_id) || null;
+
   const [showPayment, setShowPayment] = useState(false);
   const [saving, setSaving] = useState(false);
   const [paymentForm, setPaymentForm] = useState({
     amount: '',
     payment_date: today(),
     payment_method: 'cash',
+    branch_id: '',
     reference_no: '',
     description: '',
   });
@@ -77,6 +88,7 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
         ...paymentForm,
         supplier_id: supplier.id,
         amount: Number(paymentForm.amount),
+        branch_id: Number(lockedBranchId || paymentForm.branch_id) || null,
         description: paymentForm.description || undefined, // empty = backend default "Supplier payment"
       });
       toast.success('Payment saved.');
@@ -93,14 +105,36 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
 
   const summary = ledger?.summary;
 
+  // Download the ledger (for the selected dates) as Excel
+  const exportExcel = () =>
+    downloadExcel(`supplier-ledger-${supplier.name.replace(/[^a-z0-9]+/gi, '-')}${from || to ? `-${from || 'start'}-to-${to || 'today'}` : ''}`, [{
+      name: 'Ledger',
+      columns: [
+        xText('Date', (t) => t.date),
+        xText('Invoice', (t) => t.invoice_number),
+        xText('Detail', (t) => t.description),
+        xText('Method', (t) => t.payment_method),
+        xText('Reference', (t) => t.reference_no),
+        xText('Branch', (t) => t.branch),
+        xNum('Bill', (t) => (t.debit ? Number(t.debit) : '')),
+        xNum('Paid', (t) => (t.credit ? Number(t.credit) : '')),
+        xNum('Balance', (t) => Number(t.balance)),
+      ],
+      // First row: balance before the "from" date
+      rows: [
+        { __bold: true, description: from ? `Opening balance (before ${from})` : 'Opening balance', balance: ledger.opening_balance },
+        ...ledger.transactions,
+      ],
+    }]);
+
   return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative my-auto w-full max-w-4xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+          className="relative my-auto w-full max-w-4xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
         >
           {/* Header */}
           <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
@@ -137,7 +171,7 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
 
           {/* Payment form */}
           {showPayment && (
-            <form onSubmit={handlePaymentSubmit} className="mt-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
+            <form onSubmit={handlePaymentSubmit} className="mt-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 grid grid-cols-2 md:grid-cols-6 gap-3 items-end">
               <div>
                 <label className={labelClass}>Amount</label>
                 <input type="number" required min="0.01" step="0.01" max={summary?.current_balance} value={paymentForm.amount}
@@ -151,6 +185,18 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
                   ))}
                 </select>
               </div>
+              {!lockedBranchId && (
+                <div>
+                  <label className={labelClass}>Paid from</label>
+                  <select value={paymentForm.branch_id} onChange={(e) => setPaymentForm({ ...paymentForm, branch_id: e.target.value })}
+                    title="Whose cash paid it (goes into that branch's Day Book)" className={`${inputClass} cursor-pointer`}>
+                    <option value="">Owner (no branch)</option>
+                    {shops.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className={labelClass}>Date</label>
                 <input type="date" required value={paymentForm.payment_date}
@@ -166,7 +212,7 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
                 <input type="text" placeholder="Optional" value={paymentForm.description}
                   onChange={(e) => setPaymentForm({ ...paymentForm, description: e.target.value })} className={inputClass} />
               </div>
-              <div className="col-span-2 md:col-span-5 flex justify-end">
+              <div className="col-span-2 md:col-span-6 flex justify-end">
                 <button type="submit" disabled={saving} className="btn-primary cursor-pointer disabled:opacity-60">
                   {saving ? 'Saving...' : 'Save Payment'}
                 </button>
@@ -176,11 +222,11 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
 
           {/* Date filter */}
           <div className="mt-6 flex flex-wrap items-end gap-3">
-            <div>
+            <div className="w-[calc(50%-6px)] sm:w-auto">
               <label className={labelClass}>From</label>
               <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} />
             </div>
-            <div>
+            <div className="w-[calc(50%-6px)] sm:w-auto">
               <label className={labelClass}>To</label>
               <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputClass} />
             </div>
@@ -189,6 +235,9 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
                 Clear
               </button>
             )}
+            <div className="ml-auto pb-0.5">
+              <ExcelButton onExport={exportExcel} count={ledger?.transactions?.length ?? 0} />
+            </div>
           </div>
 
           {/* Statement */}
@@ -198,7 +247,7 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
             ) : !ledger || (ledger.transactions.length === 0 && !from) ? (
               <p className="p-6 text-center text-sm text-slate-500">No entries for this period.</p>
             ) : (
-              <table className="w-full">
+              <CardTable className="w-full">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 sticky top-0">
                   <tr>
                     <th className={thClass}>Date</th>
@@ -243,12 +292,12 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             )}
           </div>
 
           {summary && (
-            <div className="mt-3 flex justify-end gap-6 text-sm">
+            <div className="mt-3 flex flex-wrap justify-end gap-x-6 gap-y-1 text-sm">
               <span>Total Bills: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(summary.total_debit)}</strong></span>
               <span>Total Paid: <strong className="text-emerald-600 dark:text-emerald-400">{formatCurrency(summary.total_credit)}</strong></span>
               <span>Closing: <strong>{formatCurrency(summary.closing_balance)}</strong></span>

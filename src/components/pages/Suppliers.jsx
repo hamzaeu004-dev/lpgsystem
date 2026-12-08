@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import ExcelButton from '../common/ExcelButton';
+import { downloadExcel, xNum, xText, fileDate } from '../../utils/excel';
 import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector, useDispatch } from 'react-redux';
@@ -8,6 +10,7 @@ import { fetchSuppliers, createSupplier, updateSupplier, deleteSupplier } from '
 import { formatCurrency } from '../../utils/helpers';
 import SupplierKhata from '../suppliers/SupplierKhata';
 import { FaPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaPowerOff } from 'react-icons/fa';
+import CardTable from '../common/CardTable';
 
 const emptyForm = { name: '', phone: '', email: '', address: '' };
 
@@ -133,6 +136,20 @@ const Suppliers = () => {
     </div>
   );
 
+  // Download the suppliers shown as Excel
+  const exportExcel = () =>
+    downloadExcel(`suppliers-${fileDate()}`, [{
+      name: 'Suppliers',
+      columns: [
+        xText('Supplier', (s) => s.name),
+        xText('Phone', (s) => s.phone),
+        xText('Address', (s) => s.address),
+        xNum('Payable (we owe)', (s) => Number(s.balance || 0)),
+        xText('Status', (s) => (s.status ? 'Active' : 'Inactive')),
+      ],
+      rows: visibleSuppliers,
+    }]);
+
   return (
     <div className="space-y-6 fade-in-up">
       {/* Page Header */}
@@ -142,7 +159,7 @@ const Suppliers = () => {
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">Gas plants we buy from and how much we owe each one</p>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="page-actions">
           <div className="relative">
             <FaSearch className="absolute left-3.5 top-3 text-slate-400 dark:text-slate-500" size={14} />
             <input
@@ -154,7 +171,8 @@ const Suppliers = () => {
             />
           </div>
 
-          {can('suppliers.create') && (<button onClick={openAddModal} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
+          {<ExcelButton onExport={exportExcel} count={visibleSuppliers.length} />}
+{can('suppliers.create') && (<button onClick={openAddModal} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
             <FaPlus size={12} />
             <span>Add Supplier</span>
           </button>)}
@@ -162,7 +180,7 @@ const Suppliers = () => {
       </div>
 
       {/* Summary */}
-      <div className="flex gap-4 text-sm">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <span className="text-slate-500 dark:text-slate-400">
           Suppliers: <strong className="text-slate-900 dark:text-white">{suppliers.length}</strong>
         </span>
@@ -184,8 +202,8 @@ const Suppliers = () => {
       ) : (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
           {/* Desktop: table */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full">
+          <div className="hidden xl:block overflow-x-auto">
+            <CardTable className="w-full">
               <thead className="bg-slate-50 dark:bg-slate-800/60">
                 <tr>
                   <th className={thClass}>Supplier</th>
@@ -225,11 +243,11 @@ const Suppliers = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
 
           {/* Mobile: compact list */}
-          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="xl:hidden divide-y divide-slate-100 dark:divide-slate-800">
             {visibleSuppliers.map((s) => (
               <div key={s.id} onClick={() => setKhataSupplier(s)} className="p-4 cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/50">
                 <div className="flex items-start justify-between gap-3">
@@ -251,12 +269,12 @@ const Suppliers = () => {
       {/* Add / Edit Modal */}
       {isModalOpen && createPortal(
         <AnimatePresence>
-          <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative my-auto w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+              className="relative my-auto w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
             >
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
                 <h3 className="text-xl font-bold">{editingSupplier ? 'Edit Supplier' : 'Add Supplier'}</h3>
@@ -294,7 +312,7 @@ const Suppliers = () => {
                     onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputClass} />
                 </div>
 
-                <div className="pt-4 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
                   <button type="button" onClick={() => setIsModalOpen(false)}
                     className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
                     Cancel

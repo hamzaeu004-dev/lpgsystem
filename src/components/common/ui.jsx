@@ -17,21 +17,22 @@ export const TONE = {
   slate: { icon: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300', text: 'text-slate-500 dark:text-slate-400', bar: 'bg-slate-400', badge: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' }
 };
 
-/** KPI tile. Pass `to` to make the whole card a link; `valueClass` overrides the value color. */
-export const StatCard = ({ icon: Icon, label, value, hint, tone = 'slate', to, valueClass }) => {
+/** KPI tile. Pass `to` to make the whole card a link; `valueClass` overrides the value color; children go under the hint. */
+export const StatCard = ({ icon: Icon, label, value, hint, tone = 'slate', to, valueClass, children }) => {
   const body = (
     <>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{label}</p>
-        <p className={`text-[26px] leading-tight font-semibold mt-2 tracking-tight tabular-nums break-words ${valueClass || 'text-slate-800 dark:text-white'}`}>{value}</p>
+        <p className={`text-lg sm:text-[26px] leading-tight sm:leading-tight font-semibold mt-1 sm:mt-2 tracking-tight tabular-nums break-words ${valueClass || 'text-slate-800 dark:text-white'}`}>{value}</p>
         {hint && <p className={`text-xs font-medium mt-1 ${TONE[tone].text}`}>{hint}</p>}
+        {children}
       </div>
-      <div className={`w-12 h-12 rounded-full flex items-center justify-center text-lg shrink-0 ${TONE[tone].icon}`}>
+      <div className={`w-12 h-12 rounded-full hidden sm:flex items-center justify-center text-lg shrink-0 ${TONE[tone].icon}`}>
         <Icon />
       </div>
     </>
   );
-  const cls = 'bg-white dark:bg-slate-900 p-5 rounded-2xl border border-white dark:border-slate-800 shadow-soft flex items-start gap-4 min-w-0';
+  const cls = 'bg-white dark:bg-slate-900 p-3.5 sm:p-5 rounded-2xl border border-white dark:border-slate-800 shadow-soft flex items-start gap-4 min-w-0';
   return to ? (
     <Link to={to} className={`${cls} transition-all hover:-translate-y-0.5 hover:border-[#9B1C1C]/30 dark:hover:border-red-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B1C1C]/40`}>
       {body}
@@ -109,7 +110,7 @@ export const Modal = ({ title, subtitle, icon: Icon, onClose, children, maxWidth
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto"
     >
       <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full ${maxWidth} shadow-2xl my-auto text-slate-900 dark:text-white`}>
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">

@@ -11,6 +11,8 @@ import { customerAPI } from '../../features/customers/customerAPI';
 import { formatCurrency, cylinderList } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import SaleProductsSection, { productRowsFromBill, productPayload, productRowsTotal } from './SaleProductsSection';
+import ServiceChargesFields from './ServiceChargesFields';
+import RowField, { billRowClass } from '../common/RowField';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -44,6 +46,8 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
           customer_id: sale.customer_id,
           sale_date: sale.sale_date,
           description: sale.description || '',
+          service_charges: Number(sale.service_charges) || '',
+          service_note: sale.service_note || '',
           paid_amount: Number(sale.paid_amount) || '',
           payment_method: sale.payment?.payment_method || 'cash',
           reference_no: sale.payment?.reference_no || '',
@@ -53,6 +57,8 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
           customer_id: '',
           sale_date: format(new Date(), 'yyyy-MM-dd'),
           description: '',
+          service_charges: '',
+          service_note: '',
           paid_amount: '',
           payment_method: 'cash',
           reference_no: '',
@@ -111,8 +117,11 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
   }, [sizes, items]);
 
   const customerOptions = useMemo(
-    () => [...customers].filter((c) => c.status || c.id === form.customer_id).sort((a, b) => a.name.localeCompare(b.name)),
-    [customers, form.customer_id]
+    // Only the selected branch's customers (each customer belongs to one branch)
+    () => [...customers]
+      .filter((c) => c.id === Number(form.customer_id) || (c.status && c.branch_id === Number(form.branch_id)))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [customers, form.customer_id, form.branch_id]
   );
   const selectedCustomer = customers.find((c) => c.id === Number(form.customer_id));
 
@@ -193,7 +202,8 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
   };
   const cylindersTotal = items.reduce((sum, item) => sum + rowTotal(item), 0);
   const productsTotal = productRowsTotal(productRows);
-  const totalAmount = cylindersTotal + productsTotal;
+  const serviceCharges = Number(form.service_charges) || 0; // optional repair / service on the same bill
+  const totalAmount = cylindersTotal + productsTotal + serviceCharges;
   const totalQty = items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
   const pendingEmpties = items.reduce((sum, i) => sum + Math.max((Number(i.quantity) || 0) - (Number(i.empty_returned) || 0), 0), 0);
   const paid = Number(form.paid_amount) || 0;
@@ -251,6 +261,8 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
         empty_regulator_number: Number(i.empty_returned) > 0 && i.empty_cylinder_size_id ? Number(i.empty_regulator_number || i.regulator_number) : null,
       })),
       products: productPayload(productRows),
+      service_charges: serviceCharges,
+      service_note: serviceCharges > 0 ? form.service_note.trim() || null : null,
       paid_amount: paid,
       reference_no: form.reference_no || null,
     };
@@ -281,12 +293,12 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
 
   return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 w-screen h-screen z-[9999] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md overflow-y-auto">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative my-auto w-full max-w-4xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+          className="relative my-auto w-full max-w-4xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
         >
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
@@ -303,7 +315,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div>
                 <label className={labelClass}>Branch</label>
-                <select required disabled={isEdit} value={form.branch_id} onChange={(e) => setField('branch_id', e.target.value)} className={`${inputClass} cursor-pointer`}>
+                <select required disabled={isEdit} value={form.branch_id} onChange={(e) => setForm((f) => ({ ...f, branch_id: e.target.value, customer_id: '' }))} className={`${inputClass} cursor-pointer`}>
                   <option value="">Select branch</option>
                   {shops.filter((s) => s.status || s.id === form.branch_id).map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
@@ -387,7 +399,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                 </button>
               </div>
 
-              <div className="hidden md:grid grid-cols-12 gap-2 mb-1 px-1">
+              <div className="hidden lg:grid grid-cols-12 gap-2 mb-1 px-1">
                 <span className={`${colLabel} col-span-2`}>Cylinder</span>
                 <span className={`${colLabel} col-span-1`}>Reg</span>
                 <span className={`${colLabel} col-span-1`}>For</span>
@@ -408,37 +420,53 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                   const short = available !== null && sameStockQty > available;
                   return (
                     <div key={index}>
-                      <div className="grid grid-cols-12 gap-2 items-center">
-                        <select required value={item.cylinder_size_id} onChange={(e) => setItem(index, 'cylinder_size_id', e.target.value)}
-                          className={`${inputClass} !mt-0 col-span-2 cursor-pointer`}>
-                          <option value="">Weight</option>
-                          {sizeOptions.map((s) => (
-                            <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
-                          ))}
-                        </select>
-                        <select value={item.regulator_number} onChange={(e) => setItem(index, 'regulator_number', e.target.value)}
-                          className={`${inputClass} !mt-0 col-span-1 cursor-pointer !px-1`}>
-                          <option value={20}>20</option>
-                          <option value={22}>22</option>
-                        </select>
-                        <select value={item.sale_for} onChange={(e) => setItem(index, 'sale_for', e.target.value)}
-                          className={`${inputClass} !mt-0 col-span-1 cursor-pointer !px-1 !text-xs`} title="This cylinder is for home or shop">
-                          <option value="home">Home</option>
-                          <option value="shop">Shop</option>
-                        </select>
-                        <input type="number" required min="1" value={item.quantity} onChange={(e) => setItem(index, 'quantity', e.target.value)}
-                          className={`${inputClass} !mt-0 col-span-1 !px-2`} title="Quantity" />
-                        <select value={item.rate_type} onChange={(e) => setItem(index, 'rate_type', e.target.value)}
-                          className={`${inputClass} !mt-0 col-span-2 cursor-pointer`}>
-                          <option value="per_cylinder">Per cylinder</option>
-                          <option value="per_kg">Per kg</option>
-                        </select>
-                        <input type="number" required min="0.01" step="0.01" placeholder={item.rate_type === 'per_kg' ? 'Rs / kg' : 'Rs / cylinder'}
-                          value={item.rate} onChange={(e) => setItem(index, 'rate', e.target.value)} className={`${inputClass} !mt-0 col-span-2`} />
-                        <input type="number" required min="0" max={item.quantity} value={item.empty_returned}
-                          onChange={(e) => setItem(index, 'empty_returned', e.target.value)}
-                          className={`${inputClass} !mt-0 col-span-1 !px-2`} title="Empty cylinders the customer gave back now" />
-                        <div className="col-span-1 text-right text-sm font-bold">{formatCurrency(rowTotal(item))}</div>
+                      <div className={billRowClass}>
+                        <RowField label="Cylinder" className="col-span-4 lg:col-span-2">
+                          <select required value={item.cylinder_size_id} onChange={(e) => setItem(index, 'cylinder_size_id', e.target.value)}
+                            className={`${inputClass} !mt-0 cursor-pointer`}>
+                            <option value="">Weight</option>
+                            {sizeOptions.map((s) => (
+                              <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
+                            ))}
+                          </select>
+                        </RowField>
+                        <RowField label="Reg" className="col-span-2 lg:col-span-1">
+                          <select value={item.regulator_number} onChange={(e) => setItem(index, 'regulator_number', e.target.value)}
+                            className={`${inputClass} !mt-0 cursor-pointer lg:!px-1`}>
+                            <option value={20}>20</option>
+                            <option value={22}>22</option>
+                          </select>
+                        </RowField>
+                        <RowField label="For" className="col-span-3 lg:col-span-1">
+                          <select value={item.sale_for} onChange={(e) => setItem(index, 'sale_for', e.target.value)}
+                            className={`${inputClass} !mt-0 cursor-pointer lg:!px-1 lg:!text-xs`} title="This cylinder is for home or shop">
+                            <option value="home">Home</option>
+                            <option value="shop">Shop</option>
+                          </select>
+                        </RowField>
+                        <RowField label="Qty" className="col-span-3 lg:col-span-1">
+                          <input type="number" required min="1" value={item.quantity} onChange={(e) => setItem(index, 'quantity', e.target.value)}
+                            className={`${inputClass} !mt-0 !px-2`} title="Quantity" />
+                        </RowField>
+                        <RowField label="Rate type" className="col-span-3 lg:col-span-2">
+                          <select value={item.rate_type} onChange={(e) => setItem(index, 'rate_type', e.target.value)}
+                            className={`${inputClass} !mt-0 cursor-pointer`}>
+                            <option value="per_cylinder">Per cylinder</option>
+                            <option value="per_kg">Per kg</option>
+                          </select>
+                        </RowField>
+                        <RowField label="Rate" className="col-span-3 lg:col-span-2">
+                          <input type="number" required min="0.01" step="0.01" placeholder={item.rate_type === 'per_kg' ? 'Rs / kg' : 'Rs / cylinder'}
+                            value={item.rate} onChange={(e) => setItem(index, 'rate', e.target.value)} className={`${inputClass} !mt-0`} />
+                        </RowField>
+                        <RowField label="Empty back" className="col-span-2 lg:col-span-1">
+                          <input type="number" required min="0" max={item.quantity} value={item.empty_returned}
+                            onChange={(e) => setItem(index, 'empty_returned', e.target.value)}
+                            className={`${inputClass} !mt-0 !px-2`} title="Empty cylinders the customer gave back now" />
+                        </RowField>
+                        <RowField label="Total" className="col-span-3 lg:col-span-1 text-right">
+                          <div className="pb-2.5 lg:pb-0 text-sm font-bold">{formatCurrency(rowTotal(item))}</div>
+                        </RowField>
                         <button type="button" disabled={items.length === 1} onClick={() => setItems((list) => list.filter((_, i) => i !== index))}
                           title="Remove row"
                           className="col-span-1 justify-self-center p-2 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
@@ -477,7 +505,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                 })}
               </div>
 
-              <div className="mt-3 flex justify-end gap-6 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
+              <div className="mt-3 flex flex-wrap justify-end gap-x-6 gap-y-1 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
                 <span>Cylinders: <strong>{totalQty}</strong></span>
                 <span>Pending from this sale: <strong className={pendingEmpties > 0 ? 'text-amber-600 dark:text-amber-400' : ''}>{pendingEmpties}</strong></span>
                 <span>Cylinders total: <strong>{formatCurrency(cylindersTotal)}</strong></span>
@@ -487,9 +515,16 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
             {/* Products bought with the cylinders (optional) */}
             <SaleProductsSection branchId={form.branch_id} rows={productRows} setRows={setProductRows} originalRows={originalProductRows} />
 
+            {/* Repair / service done for the customer (optional) */}
+            <ServiceChargesFields charges={form.service_charges} note={form.service_note} onChange={setField} />
+
             <div className="text-right text-lg">
-              {productsTotal > 0 && (
-                <span className="text-sm text-slate-500 mr-3">Cylinders {formatCurrency(cylindersTotal)} + Products {formatCurrency(productsTotal)} =</span>
+              {(productsTotal > 0 || serviceCharges > 0) && (
+                <span className="text-sm text-slate-500 mr-3">
+                  Cylinders {formatCurrency(cylindersTotal)}
+                  {productsTotal > 0 && ` + Products ${formatCurrency(productsTotal)}`}
+                  {serviceCharges > 0 && ` + Service ${formatCurrency(serviceCharges)}`} =
+                </span>
               )}
               Bill: <strong className="text-[#9B1C1C] dark:text-red-400">{formatCurrency(totalAmount)}</strong>
             </div>
@@ -532,7 +567,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
               </div>
             </div>
 
-            <div className="pt-2 flex justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-2 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={onClose}
                 className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
                 Cancel
