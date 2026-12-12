@@ -149,7 +149,7 @@ const thCls = 'px-5 py-3 whitespace-nowrap font-bold';
 const tdCls = 'px-5 py-3.5 whitespace-nowrap align-middle';
 
 const CommitteeCollection = () => {
-  // Main view tab: 'members' | 'history' | 'owner_lenden'
+  // Main view tab: 'members' | 'history' | 'owner_ledger'
   const [activeTab, setActiveTab] = useState('members');
 
   // Committee Member Status Filter: 'All' | 'Paid' | 'Pending' | 'Completed'
@@ -617,13 +617,13 @@ const CommitteeCollection = () => {
   const TABS = [
     { id: 'members', label: 'Members', icon: FaUsers, count: members.length },
     { id: 'history', label: 'Collections', icon: FaHistory, count: collections.length },
-    { id: 'owner_lenden', label: 'Owner Ledger', icon: FaWallet, count: ownerParties.length }
+    { id: 'owner_ledger', label: 'Owner Ledger', icon: FaWallet, count: ownerParties.length }
   ];
 
   const LIST_META = {
     members: { title: 'Committee Members', count: displayedMembers.length },
     history: { title: 'Collection History', count: displayedCollections.length },
-    owner_lenden: { title: 'Owner Personal Ledger', count: displayedOwnerParties.length }
+    owner_ledger: { title: 'Owner Personal Ledger', count: displayedOwnerParties.length }
   };
 
   const selectedPartyTxns = selectedPartyHistory
@@ -644,7 +644,7 @@ const CommitteeCollection = () => {
         </div>
 
         <div className="flex items-center gap-2.5 w-full md:w-auto">
-          {activeTab === 'owner_lenden' ? (
+          {activeTab === 'owner_ledger' ? (
             <button
               onClick={() => setIsOwnerModalOpen(true)}
               className="btn-primary flex-1 md:flex-initial gap-2 !px-5 !py-2.5 !text-xs !font-black whitespace-nowrap"
@@ -699,7 +699,7 @@ const CommitteeCollection = () => {
       </div>
 
       {/* Stat cards */}
-      {activeTab === 'owner_lenden' ? (
+      {activeTab === 'owner_ledger' ? (
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
           <StatCard icon={FaArrowDown} tone="amber" label="Total Borrowed" value={fmt(totalBorrowedInitial)} hint={`Paid back ${fmt(totalBorrowedReturned)}`} />
           <StatCard icon={FaExclamationCircle} tone="rose" label="Remaining Payable" value={fmt(totalPayableRemaining)} hint="Owner still has to pay" />
@@ -736,7 +736,7 @@ const CommitteeCollection = () => {
               </select>
             )}
 
-            {activeTab === 'owner_lenden' && (
+            {activeTab === 'owner_ledger' && (
               <>
                 <select value={ownerTypeFilter} onChange={(e) => setOwnerTypeFilter(e.target.value)} className={toolbarInputCls}>
                   <option value="All">All types</option>
@@ -902,7 +902,7 @@ const CommitteeCollection = () => {
           ))}
 
         {/* View 3: Owner ledger */}
-        {activeTab === 'owner_lenden' &&
+        {activeTab === 'owner_ledger' &&
           (displayedOwnerParties.length === 0 ? (
             <EmptyState
               icon={FaWallet}

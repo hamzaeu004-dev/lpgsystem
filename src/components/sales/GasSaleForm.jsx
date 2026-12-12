@@ -23,7 +23,7 @@ const customerModes = [
 ];
 
 /**
- * Add / edit a loose gas sale (by kg).
+ * Add / edit a loose parchun sale (by kg).
  * Customer modes:
  *  - walk_in: no name, must pay the full amount now (backend sets paid = total)
  *  - registered: pick a customer, can pay part and leave the rest as credit
@@ -98,9 +98,9 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
       active = false;
     };
   }, [form.branch_id]);
-  const notEnoughGas = !isEdit && openGasKg !== null && Number(form.quantity_kg || 0) > openGasKg;
+  const notEnoughGas = !isEdit && openGasKg !== null && Number(form.quantity_kg || 0) > openGasKg; // checked again on save
 
-  // The registered customer's last gas sale (kg, rate, total), so staff can see the last price.
+  // The registered customer's last parchun sale (kg, rate, total), so staff can see the last price.
   // When editing, the sale being edited is skipped. undefined = still loading, null = no earlier sale.
   const [lastGasSale, setLastGasSale] = useState(null);
   useEffect(() => {
@@ -150,6 +150,12 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
       toast.error('Enter the gas quantity, add a product or add service charges.');
       return;
     }
+    if (notEnoughGas) {
+      toast.error(openGasKg > 0
+        ? `Only ${openGasKg.toLocaleString(undefined, { maximumFractionDigits: 3 })} kg gas is left in open cylinders. Enter less or open a new cylinder.`
+        : 'No gas left in open cylinders. Open a new cylinder first.');
+      return;
+    }
     const ids = productRows.filter((r) => r.product_id).map((r) => Number(r.product_id));
     if (new Set(ids).size !== ids.length) {
       toast.error('The same product is added twice. Increase the quantity instead.');
@@ -196,10 +202,10 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
       let newSaleId = null;
       if (isEdit) {
         await gasSaleAPI.update(gasSale.id, data);
-        toast.success('Gas sale updated.');
+        toast.success('Parchun sale updated.');
       } else {
         const res = await gasSaleAPI.create(data);
-        toast.success(`Gas sale ${res.data.gas_sale.invoice_number} saved.`);
+        toast.success(`Parchun sale ${res.data.gas_sale.invoice_number} saved.`);
         newSaleId = res.data.gas_sale.id;
       }
       onSaved(newSaleId);
@@ -221,7 +227,7 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
         >
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
-              <h3 className="text-xl font-bold">{isEdit ? `Edit Gas Sale ${gasSale.invoice_number}` : 'New Gas Sale'}</h3>
+              <h3 className="text-xl font-bold">{isEdit ? `Edit Parchun Sale ${gasSale.invoice_number}` : 'New Parchun Sale'}</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">Customer brings own cylinder; gas is filled by kg</p>
             </div>
             <button onClick={onClose} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
@@ -326,12 +332,19 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
               <div>
                 <label className={labelClass}>Gas (kg)</label>
                 <input type="number" required={!hasProducts && serviceCharges <= 0} min="0" step="0.01" placeholder={hasProducts || serviceCharges > 0 ? '0 = no gas' : 'e.g. 5'} value={form.quantity_kg}
-                  onChange={(e) => setField('quantity_kg', e.target.value)} className={inputClass} />
-                {!isEdit && openGasKg !== null && (
+                  onChange={(e) => setField('quantity_kg', e.target.value)}
+                  className={`${inputClass} ${notEnoughGas ? '!border-red-500 !ring-2 !ring-red-500/30' : ''}`} />
+                {notEnoughGas ? (
+                  <p role="alert" className="text-[11px] mt-1 px-2 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 font-bold">
+                    {openGasKg > 0
+                      ? `Only ${openGasKg.toLocaleString(undefined, { maximumFractionDigits: 3 })} kg gas left. Enter less or open a new cylinder.`
+                      : 'No gas left in open cylinders. Open a new cylinder first.'}
+                  </p>
+                ) : !isEdit && openGasKg !== null && (
                   <p className={`text-[11px] mt-1 ${notEnoughGas || openGasKg === 0 ? 'text-red-500 font-bold' : 'text-slate-400'}`}>
                     {openGasKg === 0
                       ? 'No open cylinder. Open one first.'
-                      : `Open cylinders: ${openGasKg.toLocaleString(undefined, { maximumFractionDigits: 3 })} kg left${notEnoughGas ? ' — not enough' : ''}`}
+                      : `Open cylinders: ${openGasKg.toLocaleString(undefined, { maximumFractionDigits: 3 })} kg left`}
                   </p>
                 )}
               </div>

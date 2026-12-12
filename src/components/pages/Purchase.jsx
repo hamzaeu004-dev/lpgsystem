@@ -23,6 +23,7 @@ const selectClass =
 const iconBtnClass = 'p-2 rounded-lg border cursor-pointer transition-colors';
 
 const isPending = (p) => p.status === 'pending_price';
+const perCyl = (p) => p.rate_type === 'per_cylinder';
 
 // Stock added by a branch user; the admin still has to set the price
 const PendingBadge = () => (
@@ -124,7 +125,8 @@ const Purchase = () => {
         xNum('Cylinders', (p) => totalCylinders(p)),
         xNum('Gas (kg)', (p) => Number(p.total_kg)),
         ...(canPrice ? [
-          xNum('Rate/kg', (p) => (isPending(p) ? '' : Number(p.rate_per_kg))),
+          xNum('Rate/kg', (p) => (isPending(p) || perCyl(p) ? '' : Number(p.rate_per_kg))),
+          xText('Rate type', (p) => (isPending(p) ? '' : perCyl(p) ? 'Per cylinder' : 'Per kg')),
           xNum('Bill', (p) => (isPending(p) ? '' : Number(p.total_amount))),
           xNum('Paid', (p) => Number(p.paid_amount)),
         ] : []),
@@ -235,7 +237,7 @@ const Purchase = () => {
                 <th className={thClass}>Branch</th>
                 <th className={`${thClass} text-right`}>Cylinders</th>
                 <th className={`${thClass} text-right`}>Gas (kg)</th>
-                {canPrice && <th className={`${thClass} text-right`}>Rate/kg</th>}
+                {canPrice && <th className={`${thClass} text-right`}>Rate</th>}
                 {canPrice && <th className={`${thClass} text-right`}>Bill</th>}
                 {canPrice && <th className={`${thClass} text-right`}>Paid</th>}
                 <th className={`${thClass} text-right`}>Actions</th>
@@ -251,7 +253,7 @@ const Purchase = () => {
                   <td className={tdClass}>{p.branch?.name}</td>
                   <td className={`${tdClass} text-right`}>{totalCylinders(p)}</td>
                   <td className={`${tdClass} text-right`}>{Number(p.total_kg).toFixed(2)}</td>
-                  {canPrice && <td className={`${tdClass} text-right`}>{isPending(p) ? '-' : formatCurrency(Number(p.rate_per_kg))}</td>}
+                  {canPrice && <td className={`${tdClass} text-right`}>{isPending(p) ? '-' : perCyl(p) ? 'Per cylinder' : `${formatCurrency(Number(p.rate_per_kg))}/kg`}</td>}
                   {canPrice && <td className={`${tdClass} text-right font-bold text-rose-600 dark:text-rose-400`}>{isPending(p) ? '-' : formatCurrency(Number(p.total_amount))}</td>}
                   {canPrice && <td className={`${tdClass} text-right text-emerald-600 dark:text-emerald-400`}>{formatCurrency(Number(p.paid_amount))}</td>}
                   <td className={tdClass}>
@@ -318,7 +320,12 @@ const Purchase = () => {
                         <td className={tdClass}>Reg {i.regulator_number}</td>
                         <td className={`${tdClass} text-right`}>{i.quantity}</td>
                         <td className={`${tdClass} text-right`}>{Number(i.total_kg).toFixed(2)}</td>
-                        {canPrice && <td className={`${tdClass} text-right font-bold`}>{isPending(detailPurchase) ? '-' : formatCurrency(Number(i.total_price))}</td>}
+                        {canPrice && <td className={`${tdClass} text-right font-bold`}>{isPending(detailPurchase) ? '-' : (
+                          <>
+                            {formatCurrency(Number(i.total_price))}
+                            {perCyl(detailPurchase) && <div className="text-xs font-normal text-slate-400">{i.quantity} x {formatCurrency(Number(i.rate_per_cylinder))}</div>}
+                          </>
+                        )}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -335,7 +342,7 @@ const Purchase = () => {
               </div>
               ) : (
               <div className="mt-4 space-y-1 text-sm text-right">
-                <div>Total Gas: <strong>{Number(detailPurchase.total_kg).toFixed(2)} kg</strong> @ {formatCurrency(Number(detailPurchase.rate_per_kg))}/kg</div>
+                <div>Total Gas: <strong>{Number(detailPurchase.total_kg).toFixed(2)} kg</strong>{perCyl(detailPurchase) ? ' · priced per cylinder' : ` @ ${formatCurrency(Number(detailPurchase.rate_per_kg))}/kg`}</div>
                 <div>Bill: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(Number(detailPurchase.total_amount))}</strong></div>
                 <div>
                   Paid at purchase: <strong className="text-emerald-600 dark:text-emerald-400">{formatCurrency(Number(detailPurchase.paid_amount))}</strong>

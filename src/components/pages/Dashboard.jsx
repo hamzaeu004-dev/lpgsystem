@@ -7,6 +7,7 @@ import {
   FaChartLine,
   FaCheckCircle,
   FaExclamationCircle,
+  FaFire,
   FaHandHoldingUsd,
   FaPlus,
   FaReceipt,
@@ -52,7 +53,7 @@ const Dashboard = () => {
   const { isDark } = useTheme() || {};
   const { shops = [] } = useSelector((state) => state.shops || {});
 
-  const [period, setPeriod] = useState('month');
+  const [period, setPeriod] = useState('today'); // always opens on today
   const [branchId, setBranchId] = useState('');
   const [receivedFilter, setReceivedFilter] = useState('all'); // 'all' | 'cash' | 'online'
   const [data, setData] = useState(null);
@@ -152,13 +153,17 @@ const Dashboard = () => {
             className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm whitespace-nowrap cursor-pointer">
             <FaHandHoldingUsd /> Receive Payment
           </button>)}
-          {can('expenses.create') && (<button onClick={() => navigate('/expense')}
+          {/* {can('expenses.create') && (<button onClick={() => navigate('/expense')}
             className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold text-xs shadow-sm whitespace-nowrap cursor-pointer">
             <FaWallet /> Add Expense
-          </button>)}
+          </button>)} */}
           {canAny('gas-purchases.create', 'cylinder-purchases.create') && (<button onClick={() => navigate('/purchase')}
             className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold text-xs shadow-sm whitespace-nowrap cursor-pointer">
             <FaShoppingBag /> Purchase Stock
+          </button>)}
+          {can('gas-sales.view') && (<button onClick={() => navigate('/sales/gas')}
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-amber-500 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm whitespace-nowrap cursor-pointer">
+            <FaFire /> Parchun Sale
           </button>)}
           {canAny('cylinder-sales.create', 'gas-sales.create') && (<button onClick={() => navigate('/sales')} className="btn-primary flex-1 sm:flex-initial gap-2 !px-5 !py-2.5 !text-xs !font-black whitespace-nowrap">
             <FaPlus className="text-[10px]" /> New Sale
@@ -205,7 +210,7 @@ const Dashboard = () => {
       {/* Money for the period */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <StatCard to="/sales" icon={FaShoppingCart} tone="emerald" label="Sales" value={money(totals.sales)}
-          hint={`${totals.sales_count || 0} bills · loose gas ${fmt(totals.gas_sales)}`}>
+          hint={`${totals.sales_count || 0} bills · parchun ${fmt(totals.gas_sales)}`}>
           {gasKg('Gas sold', totals.sales_kg)}
         </StatCard>
         <StatCard to="/purchase" icon={FaShoppingBag} tone="blue" label="Purchases" value={money(totals.purchases)}

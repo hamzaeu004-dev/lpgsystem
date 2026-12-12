@@ -9,7 +9,7 @@ const SALES_CATEGORIES = [
   },
   {
     id: 'gas',
-    label: 'Gas Sale',
+    label: 'Parchun Sale',
     path: '/sales/gas',
     description: 'Loose gas sold by kg, walk-in or customer'
   }

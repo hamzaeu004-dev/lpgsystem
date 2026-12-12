@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
-import { FaBook, FaExclamationTriangle, FaLock, FaLockOpen, FaPaperPlane } from 'react-icons/fa';
+import { FaBook, FaExchangeAlt, FaExclamationTriangle, FaLock, FaLockOpen, FaPaperPlane } from 'react-icons/fa';
 import { Badge, EmptyState, Field, Panel, fmt, inputCls, tdCls, thCls, toolbarInputCls } from '../common/ui';
 import { can } from '../../utils/permissions';
 import { getCurrentUser } from '../../utils/authHelper';
@@ -192,8 +193,13 @@ const BranchDay = ({ branchId, isMain, canClose, canReopen }) => {
       {/* Day + status */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-bold text-slate-800 dark:text-white">{dayLabel(date)}</p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {book && <StatusBadge status={book.status} isMain={isMain} />}
+          {can('cash-entries.create') && (
+            <Link to="/cash" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap">
+              <FaExchangeAlt /> Cash In / Out
+            </Link>
+          )}
           {data && <ExcelButton onExport={exportExcel} count={1} className="!py-1.5 !text-xs" />}
           <input type="date" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)}
             className={toolbarInputCls} title="Day" />

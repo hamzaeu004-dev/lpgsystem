@@ -66,6 +66,26 @@ const CylinderSale = () => {
     );
   }, [sales, searchTerm]);
 
+  // Cylinders sold of each weight, for the sales shown in the list
+  const soldByWeight = useMemo(() => {
+    const groups = {};
+    visibleSales.forEach((s) => (s.items || []).forEach((i) => {
+      const g = groups[i.cylinder_size_id] || (groups[i.cylinder_size_id] = {
+        id: i.cylinder_size_id,
+        name: i.cylinder_size?.name,
+        weight: Number(i.cylinder_size?.weight ?? i.weight),
+        quantity: 0,
+        kg: 0,
+        amount: 0,
+      });
+      g.quantity += Number(i.quantity);
+      g.kg += Number(i.total_kg);
+      g.amount += Number(i.total_price);
+    }));
+    return Object.values(groups).sort((a, b) => a.weight - b.weight);
+  }, [visibleSales]);
+  const soldCylinders = soldByWeight.reduce((sum, g) => sum + g.quantity, 0);
+
   const setFilter = (key, value) => setFilters((f) => ({ ...f, [key]: value }));
 
   // A sale changes stock and the customer ledger: reload sales and customer balances
@@ -173,7 +193,7 @@ const CylinderSale = () => {
       {/* Summary from the backend (for the selected filters) */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="card-premium">
-          <p className="text-xs text-slate-400 font-bold uppercase">Sales</p>
+          <p className="text-xs text-slate-400 font-bold uppercase">Bills</p>
           <p className="text-2xl font-black mt-1 text-slate-900 dark:text-white">{summary?.total_sales ?? 0}</p>
         </div>
         <div className="card-premium">
@@ -189,6 +209,28 @@ const CylinderSale = () => {
           <p className="text-2xl font-black mt-1 text-rose-600 dark:text-rose-400">{formatCurrency(summary?.total_due || 0)}</p>
         </div>
       </div>
+
+      {/* Cylinders sold of each weight */}
+      {!loading && soldByWeight.length > 0 && (
+        <div className="card-premium">
+          <p className="text-xs text-slate-400 font-bold uppercase">
+            Cylinders sold by weight · Total <span className="text-slate-900 dark:text-white">{soldCylinders}</span>
+          </p>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {soldByWeight.map((g) => (
+              <div key={g.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">{g.name} ({g.weight} kg)</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {g.kg.toLocaleString(undefined, { maximumFractionDigits: 2 })} kg gas · {formatCurrency(g.amount)}
+                  </p>
+                </div>
+                <span className="text-2xl font-black text-slate-900 dark:text-white">{g.quantity}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* List */}
       {loading ? (

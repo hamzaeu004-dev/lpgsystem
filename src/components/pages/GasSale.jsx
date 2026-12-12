@@ -64,7 +64,7 @@ const GasSale = () => {
   const setFilter = (key, value) => setFilters((f) => ({ ...f, [key]: value }));
 
   // Reload sales and customer balances (balance, or a customer created from the form)
-  // A gas sale changes the gas left in the open cylinders too
+  // A parchun sale changes the gas left in the open cylinders too
   // Saving only closes the form; the bill can be printed later from the list or the customer ledger
   const handleSaved = () => {
     setFormSale(undefined);
@@ -74,10 +74,10 @@ const GasSale = () => {
   };
 
   const handleDelete = async (s) => {
-    if (!window.confirm(`Delete gas sale ${s.invoice_number}? Its gas goes back into the cylinder.`)) return;
+    if (!window.confirm(`Delete parchun sale ${s.invoice_number}? Its gas goes back into the cylinder.`)) return;
     try {
       await gasSaleAPI.delete(s.id);
-      toast.success('Gas sale deleted.');
+      toast.success('Parchun sale deleted.');
       dispatch(fetchGasSales(params));
       dispatch(fetchCustomers());
       setCylinderReload((n) => n + 1);
@@ -89,7 +89,7 @@ const GasSale = () => {
   // Download the sales shown (with filters / search) as Excel
   const exportExcel = () =>
     downloadExcel(`gas-sales-${fileDate()}`, [{
-      name: 'Gas Sales',
+      name: 'Parchun Sales',
       columns: [
         xText('Date', (s) => s.sale_date),
         xText('Invoice', (s) => s.invoice_number),
@@ -114,14 +114,14 @@ const GasSale = () => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Gas Sale</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Parchun Sale</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">Loose gas filled by kg in the customer's own cylinder</p>
         </div>
         <div className="page-actions">
           <ExcelButton onExport={exportExcel} count={visibleSales.length} />
           {can('gas-sales.create') && (<button onClick={() => setFormSale(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
           <FaPlus size={12} />
-          <span>New Gas Sale</span>
+          <span>New Parchun Sale</span>
         </button>)}
         </div>
       </div>
@@ -183,12 +183,12 @@ const GasSale = () => {
 
       {/* List */}
       {loading ? (
-        <div className="p-12 text-center text-sm text-slate-500 dark:text-slate-400">Loading gas sales...</div>
+        <div className="p-12 text-center text-sm text-slate-500 dark:text-slate-400">Loading parchun sales...</div>
       ) : visibleSales.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center">
-          <h3 className="text-lg font-black text-slate-900 dark:text-white">No Gas Sales Found</h3>
+          <h3 className="text-lg font-black text-slate-900 dark:text-white">No Parchun Sales Found</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {gasSales.length ? 'Try another search.' : 'Click "New Gas Sale" to record one.'}
+            {gasSales.length ? 'Try another search.' : 'Click "New Parchun Sale" to record one.'}
           </p>
         </div>
       ) : (

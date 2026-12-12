@@ -73,7 +73,7 @@ const Reports = () => {
         columns: pair,
         rows: [
           ['From', from], ['To', to], ['Branch', branchName],
-          ['Sales', s.sales], ['Cylinder sales', s.cylinder_sales], ['Gas sales', s.gas_sales], ['Gas sold (kg)', s.gas_kg],
+          ['Sales', s.sales], ['Cylinder sales', s.cylinder_sales], ['Parchun sales', s.gas_sales], ['Gas sold (kg)', s.gas_kg],
           ['Purchases', s.purchases], ['Refill purchases', s.refill_purchases], ['New cylinder purchases', s.new_cylinder_purchases],
           ['Expenses', s.expenses], ['Sales - purchases', s.gross], ['Sales - purchases - expenses', s.net], ['Money received', s.received],
         ],

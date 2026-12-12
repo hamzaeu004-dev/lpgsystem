@@ -1,31 +1,49 @@
-import React from 'react';
+import React, { lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import MainLayout from './layouts/MainLayout';
-import Dashboard from './components/pages/Dashboard';
-import Shops from './components/pages/Shops';
-import Purchase from './components/pages/Purchase';
-import CylinderPurchase from './components/pages/CylinderPurchase';
 import { DEFAULT_PURCHASE_PATH } from './config/purchaseCategories';
-import CylinderSale from './components/pages/CylinderSale';
-import GasSale from './components/pages/GasSale';
 import { DEFAULT_SALES_PATH } from './config/salesCategories';
-import MilkEntries from './components/milk/MilkEntries';
-import MilkParties from './components/milk/MilkParties';
-import MilkReport from './components/milk/MilkReport';
 import { DEFAULT_MILK_PATH } from './config/milkCategories';
-import Expense from './components/pages/Expense';
-import CommitteeCollection from './components/pages/CommitteeCollection';
-import Customers from './components/pages/Customers';
-import Suppliers from './components/pages/Suppliers';
-import Cylinders from './components/pages/Cylinders';
-import Products from './components/pages/Products';
-import Users from './components/pages/Users';
-import Reports from './components/pages/Reports';
-import Settings from './components/pages/Settings';
 
 import Login from './components/pages/Login';
 import { isLoggedIn } from './utils/authHelper';
+
+// After a new version goes live, an open tab may ask for a page file that no longer exists: reload once to get the new files
+const page = (load) =>
+  lazy(() =>
+    load()
+      .then((module) => {
+        sessionStorage.removeItem('page-reload');
+        return module;
+      })
+      .catch((error) => {
+        if (sessionStorage.getItem('page-reload')) throw error;
+        sessionStorage.setItem('page-reload', '1');
+        window.location.reload();
+        return new Promise(() => {});
+      })
+  );
+
+const Dashboard = page(() => import('./components/pages/Dashboard'));
+const Shops = page(() => import('./components/pages/Shops'));
+const Purchase = page(() => import('./components/pages/Purchase'));
+const CylinderPurchase = page(() => import('./components/pages/CylinderPurchase'));
+const CylinderSale = page(() => import('./components/pages/CylinderSale'));
+const GasSale = page(() => import('./components/pages/GasSale'));
+const MilkEntries = page(() => import('./components/milk/MilkEntries'));
+const MilkParties = page(() => import('./components/milk/MilkParties'));
+const MilkReport = page(() => import('./components/milk/MilkReport'));
+const Expense = page(() => import('./components/pages/Expense'));
+const CashEntries = page(() => import('./components/pages/CashEntries'));
+const CommitteeCollection = page(() => import('./components/pages/CommitteeCollection'));
+const Customers = page(() => import('./components/pages/Customers'));
+const Suppliers = page(() => import('./components/pages/Suppliers'));
+const Cylinders = page(() => import('./components/pages/Cylinders'));
+const Products = page(() => import('./components/pages/Products'));
+const Users = page(() => import('./components/pages/Users'));
+const Reports = page(() => import('./components/pages/Reports'));
+const Settings = page(() => import('./components/pages/Settings'));
 
 // Checks the login every time the app part opens (right after login too),
 // not only once when the browser first loads the app
@@ -93,6 +111,7 @@ function App() {
             <Route path="*" element={<Navigate to={DEFAULT_MILK_PATH} replace />} />
           </Route>
           <Route path="expense" element={<Expense />} />
+          <Route path="cash" element={<CashEntries />} />
           <Route path="committee-collection" element={<CommitteeCollection />} />
           <Route path="suppliers" element={<Suppliers />} />
           <Route path="customers" element={<Customers />} />

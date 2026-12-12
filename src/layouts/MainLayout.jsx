@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../components/common/Sidebar';
 import Header from '../components/common/Header';
@@ -43,10 +43,12 @@ const MainLayout = () => {
     return () => bigScreen.removeEventListener('change', handleChange);
   }, []);
 
+  const spinner = (frame) => <div className={`border-4 rounded-full animate-spin ${frame}`} aria-label="Loading" />;
+
   if (!userReady) {
     return (
       <div className="app-frame app-shell flex w-full items-center justify-center">
-        <div className="w-10 h-10 border-4 border-white/30 border-t-white rounded-full animate-spin" aria-label="Loading" />
+        {spinner('w-10 h-10 border-white/30 border-t-white')}
       </div>
     );
   }
@@ -62,7 +64,14 @@ const MainLayout = () => {
 
           <main className="flex-1 overflow-y-auto px-3 sm:px-6 lg:px-8 pb-6 pt-2 space-y-6">
             {/* A page this role may not open goes to the first page it can open */}
-            {canOpen(pathname) ? <Outlet /> : <Navigate to={firstAllowedPath()} replace />}
+            {canOpen(pathname) ? (
+              // Shown for a moment while a page's code downloads the first time
+              <Suspense fallback={<div className="flex justify-center py-20">{spinner('w-8 h-8 border-slate-300 dark:border-slate-700 border-t-[#9B1C1C]')}</div>}>
+                <Outlet />
+              </Suspense>
+            ) : (
+              <Navigate to={firstAllowedPath()} replace />
+            )}
           </main>
         </div>
       </div>

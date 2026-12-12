@@ -10,6 +10,7 @@ import {
   FaShoppingBag,
   FaShoppingCart,
   FaWallet,
+  FaExchangeAlt,
   FaHandHoldingUsd,
   FaUsers,
   FaGasPump,
@@ -64,6 +65,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
       children: MILK_CATEGORIES.map((c) => ({ path: c.path, label: c.label }))
     },
     { path: '/expense', label: 'Expense', icon: <FaWallet /> },
+    { path: '/cash', label: 'Cash In / Out', icon: <FaExchangeAlt /> },
 
     // Setup, other and reports
     { path: '/shops', label: 'Branches', icon: <FaStore /> },

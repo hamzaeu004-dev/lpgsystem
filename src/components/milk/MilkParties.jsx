@@ -9,14 +9,14 @@ import { can } from '../../utils/permissions';
 import { formatCurrency } from '../../utils/helpers';
 import { downloadExcel, xNum, xText, fileDate } from '../../utils/excel';
 import { milkAPI } from '../../features/milk/milkAPI';
-import MilkKhata from './MilkKhata';
+import MilkLedger from './MilkLedger';
 import { FormButtons } from '../common/FormParts';
 import { ListMessage, PageHead } from './MilkParts';
 import { deleteBtnClass, editBtnClass, filterClass, outlineBtnClass, tableBoxClass, tdClass, thClass } from './milkHelpers';
 
 const TEXT = {
   customer: { title: 'Milk Customers', text: 'Customers with a monthly milk account', add: 'Add Customer', balance: 'Due', total: 'Total to receive' },
-  supplier: { title: 'Milk Suppliers', text: 'Gawalas who bring milk to the shop', add: 'Add Supplier', balance: 'Payable', total: 'Total to pay' },
+  supplier: { title: 'Milk Suppliers', text: 'Suppliers who bring milk to the shop', add: 'Add Supplier', balance: 'Payable', total: 'Total to pay' },
 };
 
 const PartyForm = ({ type, party, branchId, onClose, onSaved }) => {
@@ -94,7 +94,7 @@ const MilkParties = ({ type }) => {
   const [search, setSearch] = useState('');
   const [data, setData] = useState(null);
   const [formFor, setFormFor] = useState(null); // { party }
-  const [khataId, setKhataId] = useState(null);
+  const [ledgerId, setLedgerId] = useState(null);
 
   const load = useCallback(() => {
     let active = true;
@@ -187,7 +187,7 @@ const MilkParties = ({ type }) => {
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {rows.map((p) => (
-                <tr key={p.id} onClick={() => setKhataId(p.id)} title="Open ledger"
+                <tr key={p.id} onClick={() => setLedgerId(p.id)} title="Open ledger"
                   className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                   <td className={tdClass}>
                     <div className="font-semibold">{p.name} {!p.status && <Badge>Inactive</Badge>}</div>
@@ -198,7 +198,7 @@ const MilkParties = ({ type }) => {
                   <td className={`${tdClass} text-right font-bold ${p.balance > 0 ? 'text-rose-600 dark:text-rose-400' : ''}`}>{formatCurrency(p.balance)}</td>
                   <td className={tdClass}>
                     <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                      <button onClick={() => setKhataId(p.id)} className={`${outlineBtnClass} !py-1.5 !text-xs`}><FaBook size={11} /> Ledger</button>
+                      <button onClick={() => setLedgerId(p.id)} className={`${outlineBtnClass} !py-1.5 !text-xs`}><FaBook size={11} /> Ledger</button>
                       {can(`${perm}.update`) && <button onClick={() => setFormFor({ party: p })} title="Edit" className={editBtnClass}><FaEdit size={12} /></button>}
                       {can(`${perm}.delete`) && <button onClick={() => remove(p)} title="Delete" className={deleteBtnClass}><FaTrash size={12} /></button>}
                     </div>
@@ -218,7 +218,7 @@ const MilkParties = ({ type }) => {
             load();
           }} />
       )}
-      {khataId && <MilkKhata type={type} partyId={khataId} onClose={() => setKhataId(null)} onChanged={load} />}
+      {ledgerId && <MilkLedger type={type} partyId={ledgerId} onClose={() => setLedgerId(null)} onChanged={load} />}
     </div>
   );
 };

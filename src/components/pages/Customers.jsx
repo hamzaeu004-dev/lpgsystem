@@ -10,7 +10,7 @@ import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { fetchCustomers, createCustomer, updateCustomer, deleteCustomer } from '../../features/customers/customerSlice';
 import { formatCurrency, cylinderList } from '../../utils/helpers';
-import CustomerKhata from '../customers/CustomerKhata';
+import CustomerLedger from '../customers/CustomerLedger';
 import { getCurrentUser } from '../../utils/authHelper';
 import {
   FaUserPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaPowerOff,
@@ -66,7 +66,7 @@ const Customers = () => {
   const [editingCustomer, setEditingCustomer] = useState(null); // null = adding
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [khataCustomer, setKhataCustomer] = useState(null); // customer whose ledger is open
+  const [ledgerCustomer, setLedgerCustomer] = useState(null); // customer whose ledger is open
 
   // Opened from the dashboard "Receive Payment" button (/customers?receive=1):
   // only customers who owe money are listed, and a click opens the ledger with the payment form ready
@@ -406,7 +406,7 @@ const Customers = () => {
                 {pageCustomers.map((cust) => (
                   <tr
                     key={cust.id}
-                    onClick={() => setKhataCustomer(cust)}
+                    onClick={() => setLedgerCustomer(cust)}
                     title="Open ledger"
                     className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                   >
@@ -470,7 +470,7 @@ const Customers = () => {
           {/* Mobile: compact list */}
           <div className="xl:hidden divide-y divide-slate-100 dark:divide-slate-800">
             {pageCustomers.map((cust) => (
-              <div key={cust.id} onClick={() => setKhataCustomer(cust)} className="p-4 cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/50">
+              <div key={cust.id} onClick={() => setLedgerCustomer(cust)} className="p-4 cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/50">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="font-bold text-slate-900 dark:text-white">
@@ -652,11 +652,11 @@ const Customers = () => {
       )}
 
       {/* Ledger window */}
-      {khataCustomer && (
-        <CustomerKhata
-          customer={khataCustomer}
-          startWithPayment={receiving && Number(khataCustomer.balance) > 0}
-          onClose={() => setKhataCustomer(null)}
+      {ledgerCustomer && (
+        <CustomerLedger
+          customer={ledgerCustomer}
+          startWithPayment={receiving && Number(ledgerCustomer.balance) > 0}
+          onClose={() => setLedgerCustomer(null)}
           onChanged={() => dispatch(fetchCustomers({ type: typeFilter, month, branch_id: branchFilter }))}
         />
       )}

@@ -17,6 +17,7 @@ import toast from 'react-hot-toast';
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/expense': 'Expense',
+  '/cash': 'Cash In / Out',
   '/suppliers': 'Suppliers',
   '/committee-collection': 'Committee Collection',
   '/shops': 'Branches',

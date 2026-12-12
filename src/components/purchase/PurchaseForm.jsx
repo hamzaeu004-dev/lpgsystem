@@ -1,21 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaTimes, FaPlus, FaTrash } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
-import { purchaseAPI } from '../../features/purchases/purchaseAPI';
+import { purchaseAPI, useAutoInvoice } from '../../features/purchases/purchaseAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import { can } from '../../utils/permissions';
 import RowField, { billRowClass } from '../common/RowField';
+import { RateTypeToggle } from '../common/FormParts';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-60 disabled:cursor-not-allowed';
 const labelClass = 'text-xs font-bold text-slate-700 dark:text-slate-300 uppercase';
 
-const emptyItem = { cylinder_size_id: '', regulator_number: 20, quantity: 1 };
+const emptyItem = { cylinder_size_id: '', regulator_number: 20, quantity: 1, rate_per_cylinder: '' };
 
 /**
  * Add / edit a gas purchase (refill from the plant).
@@ -42,6 +43,7 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
           invoice_number: purchase.invoice_number,
           purchase_date: purchase.purchase_date,
           rate_per_kg: purchase.rate_per_kg ? Number(purchase.rate_per_kg) : '',
+          rate_type: purchase.rate_type || 'per_kg',
           description: purchase.description || '',
           paid_amount: Number(purchase.paid_amount) || '',
           payment_method: purchase.payment?.payment_method || 'cash',
@@ -53,6 +55,7 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
           invoice_number: '',
           purchase_date: format(new Date(), 'yyyy-MM-dd'),
           rate_per_kg: '',
+          rate_type: 'per_kg',
           description: '',
           paid_amount: '',
           payment_method: 'cash',
@@ -65,6 +68,7 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
           cylinder_size_id: i.cylinder_size_id,
           regulator_number: i.regulator_number,
           quantity: i.quantity,
+          rate_per_cylinder: i.rate_per_cylinder ? Number(i.rate_per_cylinder) : '',
         }))
       : [{ ...emptyItem }]
   );
@@ -76,15 +80,18 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
   }, [sizes, items]);
 
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const setInvoice = useCallback((update) => setForm((f) => ({ ...f, invoice_number: update(f.invoice_number) })), []);
+  const isAutoInvoice = useAutoInvoice('refill', form.branch_id, !isEdit, setInvoice);
   const setItem = (index, key, value) =>
     setItems((list) => list.map((item, i) => (i === index ? { ...item, [key]: value } : item)));
 
   // Live preview of kg and price for each row
+  const perCylinder = form.rate_type === 'per_cylinder';
   const rate = Number(form.rate_per_kg) || 0;
   const rows = items.map((item) => {
     const size = sizes.find((s) => s.id === Number(item.cylinder_size_id));
     const kg = size ? Number(size.weight) * (Number(item.quantity) || 0) : 0;
-    return { kg, price: kg * rate };
+    return { kg, price: perCylinder ? (Number(item.quantity) || 0) * (Number(item.rate_per_cylinder) || 0) : kg * rate };
   });
   const totalKg = rows.reduce((sum, r) => sum + r.kg, 0);
   const totalAmount = rows.reduce((sum, r) => sum + r.price, 0);
@@ -111,10 +118,12 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
         cylinder_size_id: Number(i.cylinder_size_id),
         regulator_number: Number(i.regulator_number),
         quantity: Number(i.quantity),
+        ...(showPrice && perCylinder ? { rate_per_cylinder: Number(i.rate_per_cylinder) } : {}),
       })),
     };
     if (showPrice) {
-      data.rate_per_kg = Number(form.rate_per_kg);
+      data.rate_type = form.rate_type;
+      data.rate_per_kg = perCylinder ? null : Number(form.rate_per_kg);
       data.paid_amount = paid;
       data.reference_no = form.reference_no || null;
       if (paid > 0) data.payment_method = form.payment_method;
@@ -122,7 +131,8 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
     if (!isEdit) {
       data.supplier_id = Number(form.supplier_id);
       data.branch_id = Number(form.branch_id);
-      data.invoice_number = form.invoice_number.trim();
+      // Our own number: the server gives the next free one; a typed number is saved as typed
+      data.invoice_number = isAutoInvoice(form.invoice_number) ? null : form.invoice_number.trim() || null;
     }
 
     setSaving(true);
@@ -186,7 +196,7 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
               </div>
               <div>
                 <label className={labelClass}>Plant Invoice No</label>
-                <input type="text" required disabled={isEdit} placeholder="e.g. PL-003" value={form.invoice_number}
+                <input type="text" disabled={isEdit} placeholder="Auto" value={form.invoice_number}
                   onChange={(e) => setField('invoice_number', e.target.value)} className={inputClass} />
               </div>
               <div>
@@ -195,9 +205,16 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
               </div>
               {showPrice && (
                 <div>
-                  <label className={labelClass}>Rate per kg</label>
-                  <input type="number" required min="0.01" step="0.01" placeholder="e.g. 300" value={form.rate_per_kg}
-                    onChange={(e) => setField('rate_per_kg', e.target.value)} className={inputClass} />
+                  <div className="flex items-center justify-between gap-2">
+                    <label className={labelClass}>Rate</label>
+                    <RateTypeToggle value={form.rate_type} onChange={(v) => setField('rate_type', v)} />
+                  </div>
+                  {perCylinder ? (
+                    <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">Enter the rate of one cylinder in each row below.</p>
+                  ) : (
+                    <input type="number" required min="0.01" step="0.01" placeholder="Rate per kg, e.g. 300" value={form.rate_per_kg}
+                      onChange={(e) => setField('rate_per_kg', e.target.value)} className={inputClass} />
+                  )}
                 </div>
               )}
               <div>
@@ -218,7 +235,7 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
               <div className="space-y-2">
                 {items.map((item, index) => (
                   <div key={index} className={billRowClass}>
-                    <RowField label="Cylinder" className="col-span-6 lg:col-span-4">
+                    <RowField label="Cylinder" className={`col-span-6 ${showPrice && perCylinder ? 'lg:col-span-3' : 'lg:col-span-4'}`}>
                       <select required value={item.cylinder_size_id} onChange={(e) => setItem(index, 'cylinder_size_id', e.target.value)}
                         className={`${inputClass} !mt-0 cursor-pointer`}>
                         <option value="">Cylinder weight</option>
@@ -238,7 +255,13 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
                       <input type="number" required min="1" value={item.quantity} onChange={(e) => setItem(index, 'quantity', e.target.value)}
                         className={`${inputClass} !mt-0`} title="Quantity" />
                     </RowField>
-                    <div className="col-span-5 lg:col-span-3 text-left lg:text-right text-sm">
+                    {showPrice && perCylinder && (
+                      <RowField label="Rate / cylinder" className="col-span-3 lg:col-span-2">
+                        <input type="number" required min="0.01" step="0.01" placeholder="Rate" value={item.rate_per_cylinder}
+                          onChange={(e) => setItem(index, 'rate_per_cylinder', e.target.value)} className={`${inputClass} !mt-0`} title="Rate of one cylinder" />
+                      </RowField>
+                    )}
+                    <div className={`${showPrice && perCylinder ? 'col-span-2 lg:col-span-2' : 'col-span-5 lg:col-span-3'} text-left lg:text-right text-sm`}>
                       {showPrice && <div className="font-bold">{formatCurrency(rows[index].price)}</div>}
                       <div className="text-xs text-slate-400">{rows[index].kg.toFixed(2)} kg</div>
                     </div>

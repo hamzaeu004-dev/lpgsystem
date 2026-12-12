@@ -8,7 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { fetchSuppliers, createSupplier, updateSupplier, deleteSupplier } from '../../features/suppliers/supplierSlice';
 import { formatCurrency } from '../../utils/helpers';
-import SupplierKhata from '../suppliers/SupplierKhata';
+import SupplierLedger from '../suppliers/SupplierLedger';
 import { FaPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaPowerOff } from 'react-icons/fa';
 import CardTable from '../common/CardTable';
 
@@ -30,7 +30,7 @@ const Suppliers = () => {
   const [editingSupplier, setEditingSupplier] = useState(null); // null = adding
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [khataSupplier, setKhataSupplier] = useState(null); // supplier whose ledger is open
+  const [ledgerSupplier, setLedgerSupplier] = useState(null); // supplier whose ledger is open
 
   useEffect(() => {
     dispatch(fetchSuppliers());
@@ -217,7 +217,7 @@ const Suppliers = () => {
                 {visibleSuppliers.map((s) => (
                   <tr
                     key={s.id}
-                    onClick={() => setKhataSupplier(s)}
+                    onClick={() => setLedgerSupplier(s)}
                     title="Open ledger"
                     className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                   >
@@ -249,7 +249,7 @@ const Suppliers = () => {
           {/* Mobile: compact list */}
           <div className="xl:hidden divide-y divide-slate-100 dark:divide-slate-800">
             {visibleSuppliers.map((s) => (
-              <div key={s.id} onClick={() => setKhataSupplier(s)} className="p-4 cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/50">
+              <div key={s.id} onClick={() => setLedgerSupplier(s)} className="p-4 cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/50">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="font-bold text-slate-900 dark:text-white">
@@ -329,10 +329,10 @@ const Suppliers = () => {
       )}
 
       {/* Ledger window */}
-      {khataSupplier && (
-        <SupplierKhata
-          supplier={khataSupplier}
-          onClose={() => setKhataSupplier(null)}
+      {ledgerSupplier && (
+        <SupplierLedger
+          supplier={ledgerSupplier}
+          onClose={() => setLedgerSupplier(null)}
           onChanged={() => dispatch(fetchSuppliers())}
         />
       )}

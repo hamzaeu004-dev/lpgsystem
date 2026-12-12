@@ -33,7 +33,7 @@ const DayBookModal = ({ bookId, onClose }) => {
   const run = async (action) => {
     setSaving(true);
     try {
-      const res = action === 'approve' ? await dayBookAPI.approve(bookId) : await dayBookAPI.review(bookId, note.trim());
+      const res = action === 'approve' ? await dayBookAPI.approve(bookId, format(new Date(), 'yyyy-MM-dd')) : await dayBookAPI.review(bookId, note.trim());
       toast.success(res.message || 'Saved');
       notifyDayBookChanged();
       onClose();
@@ -86,6 +86,17 @@ const DayBookModal = ({ bookId, onClose }) => {
             <div className="rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 px-3 py-2 text-xs">
               <span className="font-bold text-rose-700 dark:text-rose-300">Review note: </span>{book.review_note}
             </div>
+          )}
+
+          {Number(book.handed_over) > 0 && book.status === 'sent' && (
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              On approve, <strong>{fmt(book.handed_over)}</strong> goes into the main branch Cash in.
+            </p>
+          )}
+          {book.received_on && (
+            <p className="text-xs text-emerald-700 dark:text-emerald-300">
+              <strong>{fmt(book.handed_over)}</strong> counted in the main branch Cash in of {dayLabel(book.received_on)}.
+            </p>
           )}
 
           <EntriesTable entries={data.entries} />

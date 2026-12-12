@@ -63,7 +63,7 @@ const PaymentForm = ({ type, party, balance, onClose, onSaved }) => {
 };
 
 /** Ledger of one milk customer / supplier: a month at a time (or all), with payment and printable monthly bill */
-const MilkKhata = ({ type, partyId, onClose, onChanged }) => {
+const MilkLedger = ({ type, partyId, onClose, onChanged }) => {
   const [month, setMonth] = useState(() => format(new Date(), 'yyyy-MM')); // '' = all
   const [data, setData] = useState(null);
   const [paying, setPaying] = useState(false);
@@ -240,4 +240,4 @@ const MilkKhata = ({ type, partyId, onClose, onChanged }) => {
   );
 };
 
-export default MilkKhata;
+export default MilkLedger;

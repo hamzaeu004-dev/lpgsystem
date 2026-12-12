@@ -26,7 +26,7 @@ const today = () => format(new Date(), 'yyyy-MM-dd');
  * Supplier ledger: purchase bills and payments with a running balance,
  * and a form to pay the supplier (no advance allowed, backend checks it).
  */
-const SupplierKhata = ({ supplier, onClose, onChanged }) => {
+const SupplierLedger = ({ supplier, onClose, onChanged }) => {
   const [ledger, setLedger] = useState(null);
   const [loading, setLoading] = useState(true);
   const [from, setFrom] = useState('');
@@ -310,4 +310,4 @@ const SupplierKhata = ({ supplier, onClose, onChanged }) => {
   );
 };
 
-export default SupplierKhata;
+export default SupplierLedger;

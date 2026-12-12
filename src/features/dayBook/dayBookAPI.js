@@ -8,7 +8,8 @@ export const dayBookAPI = {
   // Manager list. params: { status, branch_id, from, to }
   getList: (params) => api.get('/day-book/list', { params }),
   getById: (id) => api.get(`/day-book/show/${id}`),
-  approve: (id) => api.post(`/day-book/approve/${id}`),
+  // date = today for the user: the handed over cash goes into the main branch Cash in of that day
+  approve: (id, date) => api.post(`/day-book/approve/${id}`, { date }),
   review: (id, reviewNote) => api.post(`/day-book/review/${id}`, { review_note: reviewNote }),
   // Main branch only: open a closed day again
   reopen: (id) => api.post(`/day-book/reopen/${id}`),

@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaTimes, FaPlus, FaTrash } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
-import { purchaseAPI } from '../../features/purchases/purchaseAPI';
+import { purchaseAPI, useAutoInvoice } from '../../features/purchases/purchaseAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import { can } from '../../utils/permissions';
@@ -82,6 +82,8 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
   }, [sizes, items]);
 
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const setInvoice = useCallback((update) => setForm((f) => ({ ...f, invoice_number: update(f.invoice_number) })), []);
+  const isAutoInvoice = useAutoInvoice('new_cylinder', form.branch_id, !isEdit, setInvoice);
   const setItem = (index, key, value) =>
     setItems((list) => list.map((item, i) => (i === index ? { ...item, [key]: value } : item)));
 
@@ -130,7 +132,8 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
     if (!isEdit) {
       data.supplier_id = Number(form.supplier_id);
       data.branch_id = Number(form.branch_id);
-      data.invoice_number = form.invoice_number.trim();
+      // Our own number: the server gives the next free one; a typed number is saved as typed
+      data.invoice_number = isAutoInvoice(form.invoice_number) ? null : form.invoice_number.trim() || null;
     }
 
     setSaving(true);
@@ -194,7 +197,7 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
               </div>
               <div>
                 <label className={labelClass}>Invoice No</label>
-                <input type="text" required disabled={isEdit} placeholder="e.g. NC-002" value={form.invoice_number}
+                <input type="text" disabled={isEdit} placeholder="Auto" value={form.invoice_number}
                   onChange={(e) => setField('invoice_number', e.target.value)} className={inputClass} />
               </div>
               <div>

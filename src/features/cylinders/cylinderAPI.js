@@ -11,4 +11,6 @@ export const cylinderAPI = {
   // Stock per branch + size + regulator (branchId empty = all branches)
   getStock: (branchId) => api.get('/stocks', { params: branchId ? { branch_id: branchId } : {} }),
   saveOpeningStock: (data) => api.post('/stocks/opening', data),
+  updateStock: (id, data) => api.put(`/stocks/update/${id}`, data), // fix a wrong count
+  deleteStock: (id) => api.delete(`/stocks/delete/${id}`),
 };

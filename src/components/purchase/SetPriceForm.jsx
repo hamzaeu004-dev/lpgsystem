@@ -7,6 +7,7 @@ import { purchaseAPI } from '../../features/purchases/purchaseAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import CardTable from '../common/CardTable';
+import { RateTypeToggle } from '../common/FormParts';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -16,7 +17,7 @@ const tdClass = 'px-3 py-2 text-sm';
 
 /**
  * Admin sets the price of a "price pending" purchase (stock was added by a branch user without price).
- * type 'gas': one rate per kg for the whole purchase.
+ * type 'gas': one rate per kg for the whole purchase, or a rate per cylinder for each row.
  * type 'cylinder': cylinder price (and gas price for filled rows) for every row.
  * After saving, the bill goes into the supplier ledger. A payment made now can be added too.
  */
@@ -24,8 +25,10 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
   const isGas = type === 'gas';
   const [saving, setSaving] = useState(false);
   const [rate, setRate] = useState('');
+  const [rateType, setRateType] = useState('per_kg'); // gas only
+  const perCylinder = isGas && rateType === 'per_cylinder';
   const [prices, setPrices] = useState(() =>
-    purchase.items.map((i) => ({ id: i.id, cylinder_price: '', gas_price: '' }))
+    purchase.items.map((i) => ({ id: i.id, cylinder_price: '', gas_price: '', rate_per_cylinder: '' }))
   );
   const [payment, setPayment] = useState({ paid_amount: '', payment_method: 'cash', reference_no: '' });
 
@@ -34,8 +37,9 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
 
   // Live preview of the bill (the backend does the final calculation)
   const rowTotal = (item, index) => {
-    if (isGas) return Number(item.total_kg) * (Number(rate) || 0);
     const p = prices[index];
+    if (perCylinder) return Number(item.quantity) * (Number(p.rate_per_cylinder) || 0);
+    if (isGas) return Number(item.total_kg) * (Number(rate) || 0);
     const gas = item.condition === 'filled' ? Number(p.gas_price) || 0 : 0;
     return Number(item.quantity) * ((Number(p.cylinder_price) || 0) + gas);
   };
@@ -55,7 +59,9 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
     setSaving(true);
     try {
       if (isGas) {
-        await purchaseAPI.setPrice(purchase.id, { ...data, rate_per_kg: Number(rate) });
+        await purchaseAPI.setPrice(purchase.id, perCylinder
+          ? { ...data, rate_type: 'per_cylinder', items: prices.map((p) => ({ id: p.id, rate_per_cylinder: Number(p.rate_per_cylinder) })) }
+          : { ...data, rate_type: 'per_kg', rate_per_kg: Number(rate) });
       } else {
         const items = prices.map((p, index) => ({
           id: p.id,
@@ -97,9 +103,16 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
           <form onSubmit={handleSubmit} className="space-y-5">
             {isGas && (
               <div className="max-w-xs">
-                <label className={labelClass}>Rate per kg</label>
-                <input type="number" required min="0.01" step="0.01" placeholder="e.g. 300" autoFocus value={rate}
-                  onChange={(e) => setRate(e.target.value)} className={inputClass} />
+                <div className="flex items-center justify-between gap-2">
+                  <label className={labelClass}>Rate</label>
+                  <RateTypeToggle value={rateType} onChange={setRateType} />
+                </div>
+                {perCylinder ? (
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Enter the rate of one cylinder in each row below.</p>
+                ) : (
+                  <input type="number" required min="0.01" step="0.01" placeholder="Rate per kg, e.g. 300" autoFocus value={rate}
+                    onChange={(e) => setRate(e.target.value)} className={inputClass} />
+                )}
               </div>
             )}
 
@@ -112,7 +125,10 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
                     {!isGas && <th className={thClass}>Condition</th>}
                     <th className={`${thClass} text-right`}>Qty</th>
                     {isGas ? (
-                      <th className={`${thClass} text-right`}>Gas (kg)</th>
+                      <>
+                        <th className={`${thClass} text-right`}>Gas (kg)</th>
+                        {perCylinder && <th className={thClass}>Rate / cylinder</th>}
+                      </>
                     ) : (
                       <>
                         <th className={thClass}>Cylinder price</th>
@@ -131,7 +147,15 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
                       {!isGas && <td className={`${tdClass} capitalize`}>{item.condition}</td>}
                       <td className={`${tdClass} text-right`}>{item.quantity}</td>
                       {isGas ? (
-                        <td className={`${tdClass} text-right`}>{Number(item.total_kg).toFixed(2)}</td>
+                        <>
+                          <td className={`${tdClass} text-right`}>{Number(item.total_kg).toFixed(2)}</td>
+                          {perCylinder && (
+                            <td className={tdClass}>
+                              <input type="number" required min="0.01" step="0.01" placeholder="Rate" value={prices[index].rate_per_cylinder}
+                                onChange={(e) => setPrice(index, 'rate_per_cylinder', e.target.value)} className={`${inputClass} !mt-0 w-28`} />
+                            </td>
+                          )}
+                        </>
                       ) : (
                         <>
                           <td className={tdClass}>

@@ -5,7 +5,7 @@ import CardTable from '../common/CardTable';
 import { Badge } from '../common/ui';
 import { can } from '../../utils/permissions';
 import { getCurrentUser } from '../../utils/authHelper';
-import { stockTransferAPI, transferLabel } from '../../features/stockTransfers/stockTransferAPI';
+import { stockTransferAPI, transferItemLabel, transferLabel, transferQuantity } from '../../features/stockTransfers/stockTransferAPI';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -74,7 +74,8 @@ const TransferList = ({ transfers, onChanged }) => {
                 <td className={tdClass}>{t.from_branch?.name}</td>
                 <td className={tdClass}>{t.to_branch?.name}</td>
                 <td className={tdClass}>
-                  <div className="font-semibold">{transferLabel(t)}</div>
+                  {t.items.map((i) => <div key={i.id} className="font-semibold">{transferItemLabel(i)}</div>)}
+                  {t.items.length > 1 && <div className="text-xs text-slate-500 dark:text-slate-400">Total {transferQuantity(t)} cylinders</div>}
                   {t.note && <div className="text-xs text-slate-400">{t.note}</div>}
                 </td>
                 <td className={tdClass}>

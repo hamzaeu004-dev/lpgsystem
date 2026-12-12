@@ -15,13 +15,14 @@ const labelClass = 'text-xs font-bold text-slate-700 dark:text-slate-300 upperca
 const kg = (v) => `${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 3 })} kg`;
 
 /**
- * Shop cylinders opened for loose gas. Every gas sale takes its kg from these (oldest first);
+ * Shop cylinders opened for loose gas. Every parchun sale takes its kg from these (oldest first);
  * a finished cylinder goes back to stock as empty by itself.
- * reloadKey: change it to reload (e.g. after a gas sale is saved or deleted).
+ * reloadKey: change it to reload (e.g. after a parchun sale is saved or deleted).
  */
 const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
   const { shops } = useSelector((state) => state.shops);
   const { sizes } = useSelector((state) => state.cylinders);
+  const parchunSizes = sizes.filter((s) => s.status && s.for_parchun); // only commercial is opened
 
   const [cylinders, setCylinders] = useState([]);
   const [available, setAvailable] = useState(0);
@@ -33,7 +34,7 @@ const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
     try {
       const res = await openCylinderAPI.getAll(branchId ? { branch_id: branchId } : {});
       setCylinders(res.data.cylinders);
-      setAvailable(res.data.available_kg);
+      setAvailable(Math.max(Number(res.data.available_kg) || 0, 0));
     } catch {
       // shown by interceptor
     }
@@ -46,7 +47,7 @@ const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
   const openModal = () => {
     setForm({
       branch_id: branchId || shops.find((s) => s.status)?.id || '',
-      cylinder_size_id: sizes.find((s) => s.status)?.id || '',
+      cylinder_size_id: parchunSizes[0]?.id || '',
       regulator_number: 20,
       opened_on: format(new Date(), 'yyyy-MM-dd'),
     });
@@ -107,7 +108,7 @@ const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Gas left to sell: <strong className="text-slate-900 dark:text-white">{kg(available)}</strong>
-            {' '}· every gas sale takes from the oldest open cylinder; an empty one goes to empty stock by itself
+            {' '}· every parchun sale takes from the oldest open cylinder; an empty one goes to empty stock by itself
           </p>
         </div>
         {canAny('stock.create', 'gas-sales.create') && (<button onClick={openModal} className="btn-primary flex items-center gap-2 text-sm cursor-pointer">
@@ -122,7 +123,8 @@ const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
       ) : (
         <div className="mt-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {cylinders.map((c) => {
-            const percent = Number(c.total_kg) ? (Number(c.remaining_kg) / Number(c.total_kg)) * 100 : 0;
+            const left = Math.max(Number(c.remaining_kg), 0); // never show minus
+            const percent = Number(c.total_kg) ? (left / Number(c.total_kg)) * 100 : 0;
             return (
               <div key={c.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
                 <div className="flex items-start justify-between gap-2">
@@ -132,13 +134,16 @@ const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
                     </p>
                     <p className="text-[11px] text-slate-500">{c.branch?.name} · opened {c.opened_on}</p>
                   </div>
-                  <span className="text-sm font-black text-slate-900 dark:text-white whitespace-nowrap">{kg(c.remaining_kg)}</span>
+                  <span className="text-sm font-black text-slate-900 dark:text-white whitespace-nowrap">{kg(left)}</span>
                 </div>
                 <div className="mt-2 h-2 rounded-full bg-slate-100 dark:bg-slate-800">
                   <div className={`h-2 rounded-full ${percent < 15 ? 'bg-rose-500' : 'bg-emerald-500'}`} style={{ width: `${percent}%` }} />
                 </div>
                 <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
-                  <span>Sold {kg(c.sold_kg)} of {kg(c.total_kg)}</span>
+                  <span>
+                    Sold {kg(Math.min(Number(c.sold_kg), Number(c.total_kg)))} of {kg(c.total_kg)}
+                    {Number(c.loss_kg) > 0 && <span className="text-slate-400"> · {kg(c.loss_kg)} loss</span>}
+                  </span>
                   <span className="flex gap-3">
                     {c.allocations_count === 0 && (
                       can('stock.delete') && (<button onClick={() => handleRemove(c)} className="font-bold text-slate-500 hover:underline cursor-pointer" title="Opened by mistake">
@@ -169,7 +174,7 @@ const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
                 <div>
                   <h3 className="text-xl font-bold">Open cylinder for loose gas</h3>
-                  <p className="text-xs text-slate-500">1 filled cylinder leaves stock; its gas is used for gas sales.</p>
+                  <p className="text-xs text-slate-500">1 filled cylinder leaves stock; its gas is used for parchun sales.</p>
                 </div>
                 <button onClick={() => setModalOpen(false)}
                   className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
@@ -195,10 +200,13 @@ const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
                     <label className={labelClass}>Cylinder</label>
                     <select required value={form.cylinder_size_id} onChange={(e) => setForm({ ...form, cylinder_size_id: e.target.value })} className={`${inputClass} cursor-pointer`}>
                       <option value="">Select weight</option>
-                      {sizes.filter((s) => s.status).map((s) => (
-                        <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg)</option>
+                      {parchunSizes.map((s) => (
+                        <option key={s.id} value={s.id}>{s.name} ({Number(s.weight)} kg, sell {Number(s.weight) - Number(s.parchun_loss_kg || 0)} kg)</option>
                       ))}
                     </select>
+                    {parchunSizes.length === 0 && (
+                      <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">No cylinder weight is marked for parchun. Mark the commercial weight in Assets &amp; Stock.</p>
+                    )}
                   </div>
                   <div>
                     <label className={labelClass}>Regulator</label>

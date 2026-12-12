@@ -18,9 +18,10 @@ import {
   saveOpeningStock,
 } from '../../features/cylinders/cylinderSlice';
 import CardTable from '../common/CardTable';
+import { cylinderAPI } from '../../features/cylinders/cylinderAPI';
 import TransferForm from '../stock/TransferForm';
 import TransferList from '../stock/TransferList';
-import { notifyTransferChanged, stockTransferAPI, transferLabel } from '../../features/stockTransfers/stockTransferAPI';
+import { notifyTransferChanged, stockTransferAPI, transferLabel, transferQuantity } from '../../features/stockTransfers/stockTransferAPI';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7]';
@@ -74,12 +75,15 @@ const Cylinders = () => {
   // Size modal
   const [sizeModalOpen, setSizeModalOpen] = useState(false);
   const [editingSize, setEditingSize] = useState(null);
-  const [sizeForm, setSizeForm] = useState({ name: '', weight: '', empty_value: '', filled_value: '' });
+  const [sizeForm, setSizeForm] = useState({ name: '', weight: '', empty_value: '', filled_value: '', for_parchun: false, parchun_loss_kg: '' });
 
   // Opening stock modal
   const [openingModalOpen, setOpeningModalOpen] = useState(false);
   const [openingBranch, setOpeningBranch] = useState('');
   const [openingRows, setOpeningRows] = useState([emptyOpeningRow]);
+
+  // Edit a stock row (fix a wrong count)
+  const [editStock, setEditStock] = useState(null); // { id, label, filled_quantity, empty_quantity }
 
   const [saving, setSaving] = useState(false);
 
@@ -115,7 +119,7 @@ const Cylinders = () => {
 
   const transfers = transferData?.transfers;
   const branches = transferData?.branches || [];
-  const onTheWay = (transfers || []).filter((t) => t.status === 'sent').reduce((sum, t) => sum + t.quantity, 0);
+  const onTheWay = (transfers || []).filter((t) => t.status === 'sent').reduce((sum, t) => sum + transferQuantity(t), 0);
 
   // Stock filters (done in the browser; cards and Excel follow them)
   const [stockFilter, setStockFilter] = useState(emptyStockFilter);
@@ -187,7 +191,7 @@ const Cylinders = () => {
   // ---------- Size actions ----------
   const openAddSize = () => {
     setEditingSize(null);
-    setSizeForm({ name: '', weight: '', empty_value: '', filled_value: '' });
+    setSizeForm({ name: '', weight: '', empty_value: '', filled_value: '', for_parchun: false, parchun_loss_kg: '' });
     setSizeModalOpen(true);
   };
 
@@ -198,6 +202,8 @@ const Cylinders = () => {
       weight: size.weight,
       empty_value: Number(size.empty_value) || '',
       filled_value: Number(size.filled_value) || '',
+      for_parchun: Boolean(size.for_parchun),
+      parchun_loss_kg: Number(size.parchun_loss_kg) || '',
     });
     setSizeModalOpen(true);
   };
@@ -207,6 +213,7 @@ const Cylinders = () => {
     ...sizeForm,
     empty_value: Number(sizeForm.empty_value) || 0,
     filled_value: Number(sizeForm.filled_value) || 0,
+    parchun_loss_kg: sizeForm.for_parchun ? Number(sizeForm.parchun_loss_kg) || 0 : 0,
   });
 
   const handleSizeSubmit = async (e) => {
@@ -245,6 +252,38 @@ const Cylinders = () => {
       toast.success('Cylinder weight deleted.');
     } catch {
       // e.g. "This cylinder weight is used in stock..." — shown by interceptor
+    }
+  };
+
+  // ---------- Stock row edit / delete ----------
+  const stockLabel = (s) => `${s.branch} · ${s.cylinder_size} (${Number(s.weight)} kg) · Reg ${s.regulator_number}`;
+
+  const handleStockEditSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await cylinderAPI.updateStock(editStock.id, {
+        filled_quantity: Number(editStock.filled_quantity),
+        empty_quantity: Number(editStock.empty_quantity),
+      });
+      toast.success('Stock updated.');
+      setEditStock(null);
+      dispatch(fetchStock(branchFilter));
+    } catch {
+      // shown by interceptor
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleStockDelete = async (s) => {
+    if (!window.confirm(`Delete this stock row?\n${stockLabel(s)}\n${s.filled_quantity} filled and ${s.empty_quantity} empty cylinders will be removed from stock.`)) return;
+    try {
+      await cylinderAPI.deleteStock(s.id);
+      toast.success('Stock deleted.');
+      dispatch(fetchStock(branchFilter));
+    } catch {
+      // shown by interceptor
     }
   };
 
@@ -427,6 +466,7 @@ const Cylinders = () => {
                     {showFilled && <th className={`${thClass} text-right`}>Filled Value</th>}
                     {showEmpty && <th className={`${thClass} text-right`}>Empty Value</th>}
                     {!condition && <th className={`${thClass} text-right`}>Total Value</th>}
+                    {(can('stock.update') || can('stock.delete')) && <th className={`${thClass} text-right`}>Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -441,6 +481,21 @@ const Cylinders = () => {
                       {showFilled && <td className={`${tdClass} text-right`}>{formatCurrency(Number(s.filled_value || 0))}</td>}
                       {showEmpty && <td className={`${tdClass} text-right`}>{formatCurrency(Number(s.empty_value || 0))}</td>}
                       {!condition && <td className={`${tdClass} text-right font-bold`}>{formatCurrency(Number(s.total_value || 0))}</td>}
+                      {(can('stock.update') || can('stock.delete')) && (
+                        <td className={`${tdClass} text-right`}>
+                          <div className="inline-flex gap-2">
+                            {can('stock.update') && (<button onClick={() => setEditStock({ id: s.id, label: stockLabel(s), filled_quantity: s.filled_quantity, empty_quantity: s.empty_quantity })}
+                              title="Fix a wrong count"
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                              <FaEdit /> Edit
+                            </button>)}
+                            {can('stock.delete') && (<button onClick={() => handleStockDelete(s)} title="Delete wrong stock"
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
+                              <FaTrash /> Delete
+                            </button>)}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -465,6 +520,7 @@ const Cylinders = () => {
                   <th className={thClass}>Gas Weight</th>
                   <th className={thClass}>Empty Value</th>
                   <th className={thClass}>Filled Value</th>
+                  <th className={thClass}>Parchun</th>
                   <th className={thClass}>Status</th>
                   <th className={`${thClass} text-right`}>Actions</th>
                 </tr>
@@ -476,6 +532,7 @@ const Cylinders = () => {
                     <td className={tdClass}>{Number(size.weight)} kg</td>
                     <td className={tdClass}>{formatCurrency(Number(size.empty_value || 0))}</td>
                     <td className={tdClass}>{formatCurrency(Number(size.filled_value || 0))}</td>
+                    <td className={tdClass}>{size.for_parchun ? `Yes · ${Number(size.parchun_loss_kg)} kg loss` : '-'}</td>
                     <td className={tdClass}>
                       <span className={`badge-premium ${size.status ? 'badge-success' : 'badge-danger'}`}>
                         {size.status ? 'Active' : 'Inactive'}
@@ -521,6 +578,37 @@ const Cylinders = () => {
           }} />
       )}
 
+      {/* ---------- Edit Stock Modal ---------- */}
+      {editStock && (
+        <Modal title="Edit Stock" onClose={() => setEditStock(null)}>
+          <form onSubmit={handleStockEditSubmit} className="space-y-4">
+            <p className="text-sm text-slate-500 dark:text-slate-400">{editStock.label}</p>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className={labelClass}>Filled cylinders</label>
+                <input type="number" required min="0" step="1" autoFocus value={editStock.filled_quantity}
+                  onChange={(e) => setEditStock({ ...editStock, filled_quantity: e.target.value })} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Empty cylinders</label>
+                <input type="number" required min="0" step="1" value={editStock.empty_quantity}
+                  onChange={(e) => setEditStock({ ...editStock, empty_quantity: e.target.value })} className={inputClass} />
+              </div>
+            </div>
+            <p className="text-xs text-slate-400">The numbers you enter replace the current count.</p>
+            <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onClick={() => setEditStock(null)}
+                className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="btn-primary cursor-pointer disabled:opacity-60">
+                {saving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {/* ---------- Add / Edit Size Modal ---------- */}
       {sizeModalOpen && (
         <Modal title={editingSize ? 'Edit Cylinder Weight' : 'Add Cylinder Weight'} onClose={() => setSizeModalOpen(false)}>
@@ -546,6 +634,18 @@ const Cylinders = () => {
                 <input type="number" min="0" step="0.01" placeholder="e.g. 9000" value={sizeForm.filled_value}
                   onChange={(e) => setSizeForm({ ...sizeForm, filled_value: e.target.value })} className={inputClass} />
               </div>
+              <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer self-end pb-2">
+                <input type="checkbox" checked={sizeForm.for_parchun} className="w-4 h-4 cursor-pointer accent-[#9B1C1C]"
+                  onChange={(e) => setSizeForm({ ...sizeForm, for_parchun: e.target.checked, parchun_loss_kg: sizeForm.parchun_loss_kg || (e.target.checked ? 3 : '') })} />
+                Use for parchun (commercial)
+              </label>
+              {sizeForm.for_parchun && (
+                <div>
+                  <label className={labelClass}>Gas that does not come out (kg)</label>
+                  <input type="number" min="0" max="20" step="0.01" placeholder="e.g. 3" value={sizeForm.parchun_loss_kg}
+                    onChange={(e) => setSizeForm({ ...sizeForm, parchun_loss_kg: e.target.value })} className={inputClass} />
+                </div>
+              )}
             </div>
             <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={() => setSizeModalOpen(false)}

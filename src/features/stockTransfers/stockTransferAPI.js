@@ -16,6 +16,12 @@ export const notifyTransferChanged = () => window.dispatchEvent(new Event(TRANSF
 // "Domestic 11.8 kg", but just "15kg" when the name already has the weight in it
 export const sizeLabel = (name, weight) => (/\d/.test(name || '') ? name : `${name || 'Cylinder'} ${Number(weight)} kg`);
 
-// "2 x Domestic 11.8 kg (reg 22), filled"
-export const transferLabel = (t) =>
-  `${t.quantity} x ${sizeLabel(t.cylinder_size?.name, t.cylinder_size?.weight)} (reg ${t.regulator_number}), ${t.condition}`;
+// "2 x Domestic 11.8 kg (reg 22, filled)"
+export const transferItemLabel = (i) =>
+  `${i.quantity} x ${sizeLabel(i.cylinder_size?.name, i.cylinder_size?.weight)} (reg ${i.regulator_number}, ${i.condition})`;
+
+// All cylinders of a transfer in one line
+export const transferLabel = (t) => (t.items || []).map(transferItemLabel).join(', ');
+
+// How many cylinders a transfer has
+export const transferQuantity = (t) => (t.items || []).reduce((sum, i) => sum + i.quantity, 0);

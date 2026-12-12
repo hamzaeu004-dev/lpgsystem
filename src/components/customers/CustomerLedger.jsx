@@ -27,7 +27,7 @@ const today = () => format(new Date(), 'yyyy-MM-dd');
  * receive a payment (collect dues) and take back pending empties.
  * startWithPayment: open with the payment form ready (customer came only to pay).
  */
-const CustomerKhata = ({ customer, startWithPayment = false, onClose, onChanged }) => {
+const CustomerLedger = ({ customer, startWithPayment = false, onClose, onChanged }) => {
   const { shops } = useSelector((state) => state.shops);
 
   const [ledger, setLedger] = useState(null);
@@ -484,4 +484,4 @@ const CustomerKhata = ({ customer, startWithPayment = false, onClose, onChanged 
   );
 };
 
-export default CustomerKhata;
+export default CustomerLedger;
