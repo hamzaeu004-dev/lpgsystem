@@ -10,6 +10,7 @@ import { fetchCustomers } from '../../features/customers/customerSlice';
 import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import SaleProductsSection, { productPayload, productRowsTotal } from '../sales/SaleProductsSection';
+import DiscountField, { discountError } from '../sales/DiscountField';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -37,6 +38,7 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
     customer_id: '',
     sale_date: format(new Date(), 'yyyy-MM-dd'),
     description: '',
+    discount: '',
     paid_amount: '',
     payment_method: 'cash',
     reference_no: '',
@@ -63,7 +65,8 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
   const isWalkIn = mode === 'walk_in';
-  const total = productRowsTotal(rows);
+  const billAmount = productRowsTotal(rows); // before the discount
+  const total = Math.round((billAmount - (Number(form.discount) || 0)) * 100) / 100;
   // Walk-in always pays the full amount
   const paid = isWalkIn ? total : Number(form.paid_amount) || 0;
   const before = mode === 'registered' && selectedCustomer ? Number(selectedCustomer.balance || 0) : 0;
@@ -81,6 +84,10 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
       toast.error('The same product is added twice. Increase the quantity instead.');
       return;
     }
+    if (discountError(form.discount, billAmount)) {
+      toast.error(discountError(form.discount, billAmount));
+      return;
+    }
     if (paid > total) {
       toast.error('Paid amount cannot be more than the bill.');
       return;
@@ -91,6 +98,7 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
       sale_date: form.sale_date,
       description: form.description || null,
       reference_no: form.reference_no || null,
+      discount: Number(form.discount) || 0,
       products,
     };
     if (!isWalkIn) data.paid_amount = paid;
@@ -110,7 +118,7 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
     try {
       const res = await productSaleAPI.create(data);
       toast.success(`Sale ${res.data.product_sale.invoice_number} saved.`);
-      onSaved(res.data.product_sale.id);
+      onSaved(isWalkIn ? null : res.data.product_sale.id); // a registered customer can get the bill as a message
     } catch {
       // e.g. "Only 2 ... in stock in this branch" — shown by interceptor
     } finally {
@@ -217,7 +225,14 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
 
             <SaleProductsSection title="Products" branchId={form.branch_id} rows={rows} setRows={setRows} />
 
+            <DiscountField value={form.discount} billAmount={billAmount} onChange={setField} />
+
             <div className="text-right text-lg">
+              {Number(form.discount) > 0 && (
+                <span className="text-sm text-slate-500 mr-3">
+                  Products {formatCurrency(billAmount)} − Discount {formatCurrency(Number(form.discount))} =
+                </span>
+              )}
               Total: <strong className="text-[#9B1C1C] dark:text-red-400">{formatCurrency(total)}</strong>
             </div>
 

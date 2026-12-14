@@ -1,3 +1,5 @@
+export const BUSINESS_NAME = 'Binsuleman Enterprise';
+
 // Payment methods accepted by the backend (value = what the API expects)
 export const PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash' },

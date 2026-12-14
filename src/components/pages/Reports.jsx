@@ -73,7 +73,7 @@ const Reports = () => {
         columns: pair,
         rows: [
           ['From', from], ['To', to], ['Branch', branchName],
-          ['Sales', s.sales], ['Cylinder sales', s.cylinder_sales], ['Parchun sales', s.gas_sales], ['Gas sold (kg)', s.gas_kg],
+          ['Sales', s.sales], ['Cylinder sales', s.cylinder_sales], ['Parchun sales', s.gas_sales], ['Gas sold (kg)', s.gas_kg], ['Discount given', s.discounts],
           ['Purchases', s.purchases], ['Refill purchases', s.refill_purchases], ['New cylinder purchases', s.new_cylinder_purchases],
           ['Expenses', s.expenses], ['Sales - purchases', s.gross], ['Sales - purchases - expenses', s.net], ['Money received', s.received],
         ],
@@ -154,7 +154,7 @@ const Reports = () => {
           {/* Summary */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <Card label="Sales" value={formatCurrency(s.sales)}
-              hint={`Cylinder ${formatCurrency(s.cylinder_sales)} (${s.cylinder_sales_count}) · Gas ${formatCurrency(s.gas_sales)} (${s.gas_kg} kg)`}
+              hint={`Cylinder ${formatCurrency(s.cylinder_sales)} (${s.cylinder_sales_count}) · Gas ${formatCurrency(s.gas_sales)} (${s.gas_kg} kg)${s.discounts > 0 ? ` · Discount given ${formatCurrency(s.discounts)}` : ''}`}
               tone="text-emerald-600 dark:text-emerald-400" />
             <Card label="Purchases" value={formatCurrency(s.purchases)}
               hint={`Refill ${formatCurrency(s.refill_purchases)} · New cylinders ${formatCurrency(s.new_cylinder_purchases)}`}

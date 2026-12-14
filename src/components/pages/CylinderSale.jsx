@@ -13,6 +13,8 @@ import { fetchSizes } from '../../features/cylinders/cylinderSlice';
 import { formatCurrency } from '../../utils/helpers';
 import CylinderSaleForm from '../sales/CylinderSaleForm';
 import SaleReceipt from '../sales/SaleReceipt';
+import SaleMessage from '../sales/SaleMessage';
+import SalePricesButton from '../sales/SalePricesButton';
 import { FaPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaPrint } from 'react-icons/fa';
 import CardTable from '../common/CardTable';
 
@@ -40,6 +42,7 @@ const CylinderSale = () => {
   const [formSale, setFormSale] = useState(undefined); // undefined = closed, null = new, object = edit
   const [detailSale, setDetailSale] = useState(null);
   const [receiptId, setReceiptId] = useState(null); // bill shown as a printable slip
+  const [messageSaleId, setMessageSaleId] = useState(null); // new sale whose bill can be sent to the customer
 
   // Only send filters that have a value
   const params = useMemo(
@@ -95,7 +98,8 @@ const CylinderSale = () => {
   };
 
   // Saving only closes the form; the bill can be printed later from the list or the customer ledger
-  const handleSaved = () => {
+  const handleSaved = (newSaleId) => {
+    setMessageSaleId(newSaleId);
     setFormSale(undefined);
     setDetailSale(null);
     reloadAfterChange();
@@ -132,6 +136,7 @@ const CylinderSale = () => {
         xNum('Pending empty', (s) => s.pending_empties),
         xNum('Products', (s) => Number(s.products_amount) || ''),
         xNum('Service charges', (s) => Number(s.service_charges) || ''),
+        xNum('Discount', (s) => Number(s.discount) || ''),
         xNum('Bill', (s) => Number(s.total_amount)),
         xNum('Paid at sale', (s) => Number(s.paid_amount)),
         xNum('Due', (s) => Number(s.due_amount)),
@@ -149,6 +154,7 @@ const CylinderSale = () => {
         </div>
         <div className="page-actions">
           <ExcelButton onExport={exportExcel} count={visibleSales.length} />
+          <SalePricesButton />
           {can('cylinder-sales.create') && (<button onClick={() => setFormSale(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
           <FaPlus size={12} />
           <span>New Sale</span>
@@ -411,6 +417,7 @@ const CylinderSale = () => {
               )}
 
               <div className="mt-4 space-y-1 text-sm text-right">
+                {Number(detailSale.discount) > 0 && <div>Discount: <strong className="text-amber-600 dark:text-amber-400">− {formatCurrency(Number(detailSale.discount))}</strong></div>}
                 <div>Bill: <strong>{formatCurrency(Number(detailSale.total_amount))}</strong></div>
                 <div>
                   Paid at sale: <strong className="text-emerald-600 dark:text-emerald-400">{formatCurrency(Number(detailSale.paid_amount))}</strong>
@@ -454,6 +461,7 @@ const CylinderSale = () => {
       )}
 
       {receiptId && <SaleReceipt type="cylinder" saleId={receiptId} onClose={() => setReceiptId(null)} />}
+      {messageSaleId && <SaleMessage type="cylinder" saleId={messageSaleId} onClose={() => setMessageSaleId(null)} />}
     </div>
   );
 };

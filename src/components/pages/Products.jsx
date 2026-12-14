@@ -13,6 +13,7 @@ import { getCurrentUser } from '../../utils/authHelper';
 import { StockMoveForm, StockHistory } from '../products/ProductStockModals';
 import ProductSaleForm from '../products/ProductSaleForm';
 import SaleReceipt from '../sales/SaleReceipt';
+import SaleMessage from '../sales/SaleMessage';
 import CardTable from '../common/CardTable';
 
 const inputClass =
@@ -93,6 +94,7 @@ const Products = () => {
   const [historyProduct, setHistoryProduct] = useState(null); // product whose stock history is open
   const [sellProduct, setSellProduct] = useState(undefined); // undefined = closed, null = sell (no product picked), product = sell this product
   const [receiptId, setReceiptId] = useState(null); // product sale whose receipt is open
+  const [messageSaleId, setMessageSaleId] = useState(null); // new sale whose bill can be sent to the customer
 
   const [productModal, setProductModal] = useState(null); // null = closed, {} = new, product = edit
   const [productForm, setProductForm] = useState(emptyProduct);
@@ -539,13 +541,15 @@ const Products = () => {
           branches={branches}
           defaultBranchId={userBranchId || branchFilter}
           onClose={() => setSellProduct(undefined)}
-          onSaved={() => {
+          onSaved={(newSaleId) => {
+            setMessageSaleId(newSaleId);
             setSellProduct(undefined);
             load();
           }}
         />
       )}
       {receiptId && <SaleReceipt type="product" saleId={receiptId} onClose={() => setReceiptId(null)} />}
+      {messageSaleId && <SaleMessage type="product" saleId={messageSaleId} onClose={() => setMessageSaleId(null)} />}
 
       {/* Stock history */}
       {historyProduct && (

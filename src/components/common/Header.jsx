@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FaBell, FaSun, FaMoon, FaCheckCircle, FaBars, FaSignOutAlt } from 'react-icons/fa';
+import { FaBell, FaSun, FaMoon, FaCheckCircle, FaBars, FaSignOutAlt, FaChevronDown } from 'react-icons/fa';
 import { format } from 'date-fns';
 import { canAny } from '../../utils/permissions';
 import { DAY_BOOK_CHANGED, dayBookAPI } from '../../features/dayBook/dayBookAPI';
@@ -46,6 +46,8 @@ const Header = ({ toggleSidebar }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const { isDark, toggleTheme } = useTheme();
   const notifRef = useRef(null);
+  const [showProfile, setShowProfile] = useState(false);
+  const profileRef = useRef(null);
 
   const currentUser = getCurrentUser();
 
@@ -128,6 +130,23 @@ const Header = ({ toggleSidebar }) => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [showNotifications]);
+
+  // Close the profile menu on an outside click or the Escape key
+  useEffect(() => {
+    if (!showProfile) return undefined;
+    const onClick = (e) => {
+      if (profileRef.current && !profileRef.current.contains(e.target)) setShowProfile(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setShowProfile(false);
+    };
+    document.addEventListener('mousedown', onClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [showProfile]);
 
   // Manager opens the day book right here; the branch user goes to the dashboard to fix and send again
   const handleNotificationClick = (n) => {
@@ -253,31 +272,44 @@ const Header = ({ toggleSidebar }) => {
         {/* Vertical Divider */}
         <div className="w-px h-6 bg-slate-200 dark:bg-slate-800"></div>
 
-        {/* Active User Info & Logout Button */}
-        <div className="flex items-center space-x-2">
-          <div className="text-right hidden sm:block">
-            <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate max-w-[120px]">
-              {currentUser.name}
-            </p>
-            <p className="text-[10px] text-[#9B1C1C] dark:text-red-400 font-extrabold">
-              {currentUser.role}
-            </p>
-          </div>
-
-          <div
-            className="w-9 h-9 bg-[#9B1C1C] text-white rounded-full flex items-center justify-center font-bold text-xs shadow-sm ring-2 ring-white dark:ring-slate-900 uppercase shrink-0"
-            title={`${currentUser.name} (${currentUser.role})`}
-          >
-            {currentUser.name ? currentUser.name.substring(0, 2) : 'AU'}
-          </div>
-
+        {/* Profile: click the name or circle to open the menu with Logout */}
+        <div className="relative" ref={profileRef}>
           <button
-            onClick={handleLogout}
-            title="Logout of System"
-            className="p-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-xl transition-all cursor-pointer border border-rose-200 dark:border-rose-900/50"
+            type="button"
+            onClick={() => setShowProfile(!showProfile)}
+            aria-haspopup="menu"
+            aria-expanded={showProfile}
+            aria-label="Open profile menu"
+            title="Profile menu"
+            className="flex items-center gap-2 p-1 sm:pl-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
           >
-            <FaSignOutAlt size={15} />
+            <span className="text-right hidden sm:block">
+              <span className="block text-xs font-extrabold text-slate-800 dark:text-white truncate max-w-[120px]">{currentUser.name}</span>
+              <span className="block text-[10px] text-[#9B1C1C] dark:text-red-400 font-extrabold">{currentUser.role}</span>
+            </span>
+            <span className="w-9 h-9 bg-[#9B1C1C] text-white rounded-full flex items-center justify-center font-bold text-xs shadow-sm ring-2 ring-white dark:ring-slate-900 uppercase shrink-0">
+              {currentUser.name ? currentUser.name.substring(0, 2) : 'AU'}
+            </span>
+            <FaChevronDown size={10} className={`text-slate-500 dark:text-slate-400 transition-transform ${showProfile ? 'rotate-180' : ''}`} />
           </button>
+
+          {showProfile && (
+            <div role="menu" className="absolute right-0 mt-2 w-48 p-1.5 bg-white dark:bg-[#111827] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50">
+              {/* The name is hidden next to the circle on phones, so show it here */}
+              <div className="sm:hidden px-3 py-2 mb-1 border-b border-slate-100 dark:border-slate-800">
+                <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">{currentUser.name}</p>
+                <p className="text-[10px] text-[#9B1C1C] dark:text-red-400 font-extrabold">{currentUser.role}</p>
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleLogout}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition-all cursor-pointer"
+              >
+                <FaSignOutAlt size={14} /> Logout
+              </button>
+            </div>
+          )}
         </div>
       </div>
       {openBookId && <DayBookModal bookId={openBookId} onClose={() => setOpenBookId(null)} />}

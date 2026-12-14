@@ -104,13 +104,13 @@ export const Field = ({ label, required, children }) => (
   </label>
 );
 
-export const Modal = ({ title, subtitle, icon: Icon, onClose, children, maxWidth = 'max-w-md', closeOnBackdrop = false }) =>
+export const Modal = ({ title, subtitle, icon: Icon, onClose, children, maxWidth = 'max-w-md', zClass = 'z-[9999]', closeOnBackdrop = false }) =>
   createPortal(
     <div
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto"
+      className={`fixed inset-0 ${zClass} flex items-center justify-center p-2 sm:p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto`}
     >
       <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full ${maxWidth} shadow-2xl my-auto text-slate-900 dark:text-white`}>
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">

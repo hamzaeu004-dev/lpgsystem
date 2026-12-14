@@ -12,6 +12,9 @@ import { formatCurrency, cylinderList } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import SaleProductsSection, { productRowsFromBill, productPayload, productRowsTotal } from './SaleProductsSection';
 import ServiceChargesFields from './ServiceChargesFields';
+import DiscountField, { discountError } from './DiscountField';
+import { useSalePrices } from '../../features/salePrices/salePriceAPI';
+import { can } from '../../utils/permissions';
 import RowField, { billRowClass } from '../common/RowField';
 
 const inputClass =
@@ -23,6 +26,10 @@ const emptyItem = {
   cylinder_size_id: '', regulator_number: 20, sale_for: 'home', quantity: 1, rate_type: 'per_cylinder', rate: '', empty_returned: 1,
   empty_cylinder_size_id: '', empty_regulator_number: '', // the customer's cylinder, only when different from the one sold
 };
+/** The price set in the Sale Prices form for this row, or null. Per kg uses the gas price. */
+const setPriceOf = (prices, item) =>
+  (item.rate_type === 'per_kg' ? prices?.gas_per_kg : prices?.cylinders?.[item.cylinder_size_id]) ?? null;
+
 const stockKey = (sizeId, reg) => `${Number(sizeId)}-${Number(reg)}`;
 
 /**
@@ -48,6 +55,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
           description: sale.description || '',
           service_charges: Number(sale.service_charges) || '',
           service_note: sale.service_note || '',
+          discount: Number(sale.discount) || '',
           paid_amount: Number(sale.paid_amount) || '',
           payment_method: sale.payment?.payment_method || 'cash',
           reference_no: sale.payment?.reference_no || '',
@@ -59,6 +67,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
           description: '',
           service_charges: '',
           service_note: '',
+          discount: '',
           paid_amount: '',
           payment_method: 'cash',
           reference_no: '',
@@ -79,6 +88,12 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
         }))
       : [{ ...emptyItem }]
   );
+
+  // Prices from the Sale Prices form. Rows already picked while they were loading get their rate now.
+  const prices = useSalePrices();
+  useEffect(() => {
+    if (prices) setItems((list) => list.map((i) => (i.rate === '' ? { ...i, rate: setPriceOf(prices, i) ?? '' } : i)));
+  }, [prices]);
 
   // Products sold on this bill (pipe, regulator etc.). Optional.
   const originalProductRows = useMemo(() => productRowsFromBill(sale), [sale]);
@@ -186,6 +201,10 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
         if (key === 'quantity' && Number(item.empty_returned) === Number(item.quantity)) {
           next.empty_returned = value;
         }
+        // Another cylinder or rate type: take its set price
+        if (prices && (key === 'cylinder_size_id' || key === 'rate_type')) {
+          next.rate = setPriceOf(prices, next) ?? '';
+        }
         return next;
       })
     );
@@ -203,7 +222,8 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
   const cylindersTotal = items.reduce((sum, item) => sum + rowTotal(item), 0);
   const productsTotal = productRowsTotal(productRows);
   const serviceCharges = Number(form.service_charges) || 0; // optional repair / service on the same bill
-  const totalAmount = cylindersTotal + productsTotal + serviceCharges;
+  const billAmount = cylindersTotal + productsTotal + serviceCharges; // before the discount
+  const totalAmount = billAmount - (Number(form.discount) || 0);
   const totalQty = items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
   const pendingEmpties = items.reduce((sum, i) => sum + Math.max((Number(i.quantity) || 0) - (Number(i.empty_returned) || 0), 0), 0);
   const paid = Number(form.paid_amount) || 0;
@@ -236,6 +256,10 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
       toast.error('Empty returned cannot be more than the quantity sold.');
       return;
     }
+    if (discountError(form.discount, billAmount)) {
+      toast.error(discountError(form.discount, billAmount));
+      return;
+    }
     if (paid > totalAmount) {
       toast.error('Paid amount cannot be more than the bill.');
       return;
@@ -263,6 +287,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
       products: productPayload(productRows),
       service_charges: serviceCharges,
       service_note: serviceCharges > 0 ? form.service_note.trim() || null : null,
+      discount: Number(form.discount) || 0,
       paid_amount: paid,
       reference_no: form.reference_no || null,
     };
@@ -418,6 +443,8 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                     .filter((i) => stockKey(i.cylinder_size_id, i.regulator_number) === stockKey(item.cylinder_size_id, item.regulator_number))
                     .reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
                   const short = available !== null && sameStockQty > available;
+                  const setPrice = setPriceOf(prices, item);
+                  const atSetPrice = setPrice !== null && Number(item.rate) === setPrice;
                   return (
                     <div key={index}>
                       <div className={billRowClass}>
@@ -457,7 +484,8 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                         </RowField>
                         <RowField label="Rate" className="col-span-3 lg:col-span-2">
                           <input type="number" required min="0.01" step="0.01" placeholder={item.rate_type === 'per_kg' ? 'Rs / kg' : 'Rs / cylinder'}
-                            value={item.rate} onChange={(e) => setItem(index, 'rate', e.target.value)} className={`${inputClass} !mt-0`} />
+                            value={item.rate} onChange={(e) => setItem(index, 'rate', e.target.value)} className={`${inputClass} !mt-0 read-only:opacity-70`}
+                            readOnly={atSetPrice && !can('sale-prices.update')} title={atSetPrice ? 'This is the set price. Use Discount to take less.' : undefined} />
                         </RowField>
                         <RowField label="Empty back" className="col-span-2 lg:col-span-1">
                           <input type="number" required min="0" max={item.quantity} value={item.empty_returned}
@@ -478,6 +506,12 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                           <p className={`text-[11px] ${short ? 'text-red-500 font-bold' : 'text-slate-400'}`}>
                             In stock: {available} filled{short ? ' — not enough' : ''}
                           </p>
+                        )}
+                        {setPrice !== null && !atSetPrice && (
+                          <button type="button" onClick={() => setItem(index, 'rate', setPrice)} title="Use the set price"
+                            className="text-[11px] font-bold text-amber-600 dark:text-amber-400 underline cursor-pointer">
+                            Set price: {formatCurrency(setPrice)}
+                          </button>
                         )}
                         {/* Which cylinder the customer gave us (record only) */}
                         {Number(item.empty_returned) > 0 && (
@@ -518,12 +552,15 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
             {/* Repair / service done for the customer (optional) */}
             <ServiceChargesFields charges={form.service_charges} note={form.service_note} onChange={setField} />
 
+            <DiscountField value={form.discount} billAmount={billAmount} onChange={setField} />
+
             <div className="text-right text-lg">
-              {(productsTotal > 0 || serviceCharges > 0) && (
+              {(productsTotal > 0 || serviceCharges > 0 || Number(form.discount) > 0) && (
                 <span className="text-sm text-slate-500 mr-3">
                   Cylinders {formatCurrency(cylindersTotal)}
                   {productsTotal > 0 && ` + Products ${formatCurrency(productsTotal)}`}
-                  {serviceCharges > 0 && ` + Service ${formatCurrency(serviceCharges)}`} =
+                  {serviceCharges > 0 && ` + Service ${formatCurrency(serviceCharges)}`}
+                  {Number(form.discount) > 0 && ` − Discount ${formatCurrency(Number(form.discount))}`} =
                 </span>
               )}
               Bill: <strong className="text-[#9B1C1C] dark:text-red-400">{formatCurrency(totalAmount)}</strong>

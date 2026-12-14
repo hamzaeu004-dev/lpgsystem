@@ -11,6 +11,9 @@ import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import SaleProductsSection, { productRowsFromBill, productPayload, productRowsTotal } from './SaleProductsSection';
 import ServiceChargesFields from './ServiceChargesFields';
+import DiscountField, { discountError } from './DiscountField';
+import { useSalePrices } from '../../features/salePrices/salePriceAPI';
+import { can } from '../../utils/permissions';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -48,6 +51,7 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
           description: gasSale.description || '',
           service_charges: Number(gasSale.service_charges) || '',
           service_note: gasSale.service_note || '',
+          discount: Number(gasSale.discount) || '',
           paid_amount: Number(gasSale.paid_amount) || '',
           payment_method: gasSale.payment_method || 'cash',
           reference_no: gasSale.reference_no || '',
@@ -61,11 +65,19 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
           description: '',
           service_charges: '',
           service_note: '',
+          discount: '',
           paid_amount: '',
           payment_method: 'cash',
           reference_no: '',
         }
   );
+  // Gas price per kg from the Sale Prices form; a new sale starts with it
+  const setPrice = useSalePrices()?.gas_per_kg ?? null;
+  const atSetPrice = setPrice !== null && Number(form.rate) === setPrice;
+  useEffect(() => {
+    if (setPrice !== null) setForm((f) => (f.rate === '' ? { ...f, rate: setPrice } : f));
+  }, [setPrice]);
+
   // Products sold on this bill (pipe, regulator etc.). Optional.
   const originalProductRows = useMemo(() => productRowsFromBill(gasSale), [gasSale]);
   const [productRows, setProductRows] = useState(originalProductRows);
@@ -130,7 +142,8 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
   const gasTotal = Math.round(gasKg * (Number(form.rate) || 0) * 100) / 100;
   const productsTotal = productRowsTotal(productRows);
   const serviceCharges = Number(form.service_charges) || 0; // optional repair / service on the same bill
-  const total = Math.round((gasTotal + productsTotal + serviceCharges) * 100) / 100;
+  const billAmount = gasTotal + productsTotal + serviceCharges; // before the discount
+  const total = Math.round((billAmount - (Number(form.discount) || 0)) * 100) / 100;
   // Walk-in always pays the full amount
   const paid = isWalkIn ? total : Number(form.paid_amount) || 0;
 
@@ -161,6 +174,10 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
       toast.error('The same product is added twice. Increase the quantity instead.');
       return;
     }
+    if (discountError(form.discount, billAmount)) {
+      toast.error(discountError(form.discount, billAmount));
+      return;
+    }
     if (paid > total) {
       toast.error('Paid amount cannot be more than the bill.');
       return;
@@ -177,6 +194,7 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
       products: productPayload(productRows),
       service_charges: serviceCharges,
       service_note: serviceCharges > 0 ? form.service_note.trim() || null : null,
+      discount: Number(form.discount) || 0,
       description: form.description || null,
       reference_no: form.reference_no || null,
     };
@@ -206,7 +224,7 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
       } else {
         const res = await gasSaleAPI.create(data);
         toast.success(`Parchun sale ${res.data.gas_sale.invoice_number} saved.`);
-        newSaleId = res.data.gas_sale.id;
+        if (!isWalkIn) newSaleId = res.data.gas_sale.id; // a registered customer can get the bill as a message
       }
       onSaved(newSaleId);
     } catch {
@@ -351,7 +369,14 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
               <div>
                 <label className={labelClass}>Rate per kg</label>
                 <input type="number" required={gasKg > 0} min={gasKg > 0 ? '0.01' : '0'} step="0.01" placeholder="e.g. 320" value={form.rate}
-                  onChange={(e) => setField('rate', e.target.value)} className={inputClass} />
+                  onChange={(e) => setField('rate', e.target.value)} className={`${inputClass} read-only:opacity-70`}
+                  readOnly={atSetPrice && !can('sale-prices.update')} title={atSetPrice ? 'This is the set price. Use Discount to take less.' : undefined} />
+                {setPrice !== null && !atSetPrice && (
+                  <button type="button" onClick={() => setField('rate', setPrice)} title="Use the set price"
+                    className="mt-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 underline cursor-pointer">
+                    Set price: {formatCurrency(setPrice)}
+                  </button>
+                )}
               </div>
               <div className="col-span-2 md:col-span-4">
                 <label className={labelClass}>Note</label>
@@ -365,12 +390,15 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
             {/* Repair / service done for the customer (optional) */}
             <ServiceChargesFields charges={form.service_charges} note={form.service_note} onChange={setField} />
 
+            <DiscountField value={form.discount} billAmount={billAmount} onChange={setField} />
+
             <div className="text-right text-lg">
-              {(hasProducts || serviceCharges > 0) && (
+              {(hasProducts || serviceCharges > 0 || Number(form.discount) > 0) && (
                 <span className="text-sm text-slate-500 mr-3">
                   Gas {formatCurrency(gasTotal)}
                   {hasProducts && ` + Products ${formatCurrency(productsTotal)}`}
-                  {serviceCharges > 0 && ` + Service ${formatCurrency(serviceCharges)}`} =
+                  {serviceCharges > 0 && ` + Service ${formatCurrency(serviceCharges)}`}
+                  {Number(form.discount) > 0 && ` − Discount ${formatCurrency(Number(form.discount))}`} =
                 </span>
               )}
               Total: <strong className="text-[#9B1C1C] dark:text-red-400">{formatCurrency(total)}</strong>

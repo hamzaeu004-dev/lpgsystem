@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FaPrint, FaTimes } from 'react-icons/fa';
-import { cylinderSaleAPI } from '../../features/cylinderSales/cylinderSaleAPI';
-import { gasSaleAPI } from '../../features/gasSales/gasSaleAPI';
-import { productSaleAPI } from '../../features/productSales/productSaleAPI';
-import { PAYMENT_METHODS } from '../../utils/constants';
+import { FaPrint, FaTimes, FaWhatsapp } from 'react-icons/fa';
+import { BUSINESS_NAME, PAYMENT_METHODS } from '../../utils/constants';
+import { billMessage } from '../../utils/messages';
+import SendMessageModal from '../common/SendMessageModal';
+import { loadSaleBill } from './saleBill';
 
-const BUSINESS_NAME = 'Binsuleman Enterprise';
 const BUSINESS_TAGLINE = 'LPG Gas & Cylinders';
 
 // 4500 -> "4,500" (amounts in the item table)
@@ -27,13 +26,6 @@ const timeLabel = (iso) => {
   if (!iso) return '';
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-};
-
-// "Domestic 11.8kg", but just "15kg" when the size name already has the weight in it
-const sizeLabel = (name, weight) => {
-  const kg = `${Number(weight)}kg`;
-  if (!name) return kg;
-  return name.replace(/\s/g, '').toLowerCase().includes(kg.toLowerCase()) ? name : `${name} ${kg}`;
 };
 
 // Label on the left, value on the right (one receipt line)
@@ -57,86 +49,12 @@ const ROW = 'grid grid-cols-[1fr_44px_52px_60px] gap-1';
 const SaleReceipt = ({ type, saleId, onClose }) => {
   const [bill, setBill] = useState(null);
   const [failed, setFailed] = useState(false);
-
-  // Products sold on the same bill (pipe, regulator etc.), printed after the gas / cylinder lines
-  const productLines = (s) =>
-    (s.product_items || []).map((p) => ({
-      key: `p-${p.id}`,
-      name: p.product?.name || 'Product',
-      note: null,
-      qty: p.quantity,
-      rate: p.rate,
-      total: p.total_price,
-    }));
-
-  // Optional service / repair charges on the bill, printed as the last line
-  const serviceLines = (s) =>
-    Number(s.service_charges) > 0
-      ? [{ key: 'service', name: 'Service Charges', note: s.service_note || null, qty: 1, rate: s.service_charges, total: s.service_charges }]
-      : [];
+  const [messaging, setMessaging] = useState(false); // message window open
 
   useEffect(() => {
     let active = true;
-    const api = { gas: gasSaleAPI, product: productSaleAPI }[type] || cylinderSaleAPI;
-    const request = api.getById(saleId);
-    request
-      .then((res) => {
-        if (!active) return;
-        const d = res.data;
-        if (type === 'product') {
-          const s = d.product_sale;
-          setBill({
-            sale: s,
-            paid: s.paid_amount,
-            due: d.due_amount,
-            method: s.payment_method,
-            balance: d.customer_balance,
-            pendingEmpties: 0,
-            items: productLines(s),
-          });
-        } else if (type === 'gas') {
-          const s = d.gas_sale;
-          setBill({
-            sale: s,
-            paid: s.paid_amount,
-            due: d.due_amount,
-            method: s.payment_method,
-            balance: d.customer_balance,
-            pendingEmpties: 0,
-            items: [
-              // No gas line on a products-only bill (0 kg)
-              ...(Number(s.quantity_kg) > 0
-                ? [{ key: 'gas', name: 'LPG Gas', note: null, qty: `${Number(s.quantity_kg)}kg`, rate: s.rate, total: Number(s.total_amount) - Number(s.products_amount || 0) - Number(s.service_charges || 0) }]
-                : []),
-              ...productLines(s),
-              ...serviceLines(s),
-            ],
-          });
-        } else {
-          const s = d.sale;
-          setBill({
-            sale: s,
-            paid: d.summary.paid_amount,
-            due: d.summary.due_amount,
-            method: s.payment?.payment_method,
-            balance: d.customer_balance,
-            pendingEmpties: d.summary.pending_empties,
-            items: s.items.map((i) => ({
-              key: i.id,
-              name: `${sizeLabel(i.cylinder_size?.name, i.weight)} Cylinder`,
-              note: [
-                `Reg ${i.regulator_number}`,
-                i.sale_for === 'shop' ? 'Commercial' : 'Domestic',
-                `Empty returned ${i.empty_returned}/${i.quantity}`,
-              ].join(' | '),
-              qty: i.quantity,
-              // Price of one cylinder (also correct for per-kg sales)
-              rate: Number(i.total_price) / (Number(i.quantity) || 1),
-              total: i.total_price,
-            })).concat(productLines(s), serviceLines(s)),
-          });
-        }
-      })
+    loadSaleBill(type, saleId)
+      .then((b) => active && setBill(b))
       .catch(() => active && setFailed(true));
     return () => {
       active = false;
@@ -208,6 +126,12 @@ const SaleReceipt = ({ type, saleId, onClose }) => {
               <Divider />
 
               {/* Totals */}
+              {Number(sale.discount) > 0 && (
+                <>
+                  <Line label="Subtotal" value={money(Number(sale.total_amount) + Number(sale.discount))} />
+                  <Line label="Discount" value={`- ${money(sale.discount)}`} />
+                </>
+              )}
               <Line label="TOTAL" value={money(sale.total_amount)} bold big />
               <Line label={`Paid${paid > 0 && bill.method ? ` (${methodLabel(bill.method)})` : ''}`} value={money(paid)} />
               <Line label="Balance Due" value={money(due)} bold />
@@ -237,11 +161,20 @@ const SaleReceipt = ({ type, saleId, onClose }) => {
           <button onClick={onClose} className="px-5 py-2.5 rounded-xl bg-white text-slate-700 text-sm font-semibold flex items-center gap-2 cursor-pointer">
             <FaTimes /> Close
           </button>
+          {sale?.customer && (
+            <button onClick={() => setMessaging(true)} title="Send this bill to the customer"
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center gap-2 cursor-pointer">
+              <FaWhatsapp /> Send
+            </button>
+          )}
           <button onClick={() => window.print()} disabled={!sale} className="btn-primary flex items-center gap-2 text-sm cursor-pointer disabled:opacity-60">
             <FaPrint /> Print
           </button>
         </div>
       </div>
+      {messaging && (
+        <SendMessageModal title="Send Bill" customer={sale.customer} text={billMessage(bill)} zClass="z-[10001]" onClose={() => setMessaging(false)} />
+      )}
     </div>,
     document.body
   );

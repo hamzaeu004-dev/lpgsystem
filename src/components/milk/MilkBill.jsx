@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { format } from 'date-fns';
 import { FaPrint, FaTimes } from 'react-icons/fa';
 import { typeLabel } from './milkHelpers';
+import { BUSINESS_NAME } from '../../utils/constants';
 
 const amount = (n) => (Number(n) || 0).toLocaleString('en-PK', { maximumFractionDigits: 3 });
 const money = (n) => `Rs ${amount(n)}`;
@@ -29,7 +30,7 @@ const MilkBill = ({ type, data, period, onClose }) => {
       <div className="my-auto flex flex-col items-center gap-3">
         <div id="thermal-receipt-printable" className="bg-white text-black w-[302px] px-3 py-4 shadow-2xl font-mono text-[11.5px] leading-snug">
           <div className="text-center">
-            <div className="text-[17px] font-bold uppercase tracking-wide">Binsuleman Enterprise</div>
+            <div className="text-[17px] font-bold uppercase tracking-wide">{BUSINESS_NAME}</div>
             <div className="mt-1">{party.branch?.name}</div>
             {party.branch?.address && <div>{party.branch.address}</div>}
             {party.branch?.phone && <div>Tel: {party.branch.phone}</div>}

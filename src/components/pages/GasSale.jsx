@@ -10,6 +10,8 @@ import { fetchCustomers } from '../../features/customers/customerSlice';
 import { formatCurrency } from '../../utils/helpers';
 import GasSaleForm from '../sales/GasSaleForm';
 import SaleReceipt from '../sales/SaleReceipt';
+import SaleMessage from '../sales/SaleMessage';
+import SalePricesButton from '../sales/SalePricesButton';
 import OpenCylindersPanel from '../sales/OpenCylindersPanel';
 import { fetchSizes } from '../../features/cylinders/cylinderSlice';
 import { FaPlus, FaSearch, FaEdit, FaTrash, FaPrint } from 'react-icons/fa';
@@ -36,6 +38,7 @@ const GasSale = () => {
   const [formSale, setFormSale] = useState(undefined); // undefined = closed, null = new, object = edit
   const [cylinderReload, setCylinderReload] = useState(0); // bump to reload the open cylinders panel
   const [receiptId, setReceiptId] = useState(null); // bill shown as a printable slip
+  const [messageSaleId, setMessageSaleId] = useState(null); // new sale whose bill can be sent to the customer
 
   const params = useMemo(
     () => Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '')),
@@ -66,7 +69,8 @@ const GasSale = () => {
   // Reload sales and customer balances (balance, or a customer created from the form)
   // A parchun sale changes the gas left in the open cylinders too
   // Saving only closes the form; the bill can be printed later from the list or the customer ledger
-  const handleSaved = () => {
+  const handleSaved = (newSaleId) => {
+    setMessageSaleId(newSaleId);
     setFormSale(undefined);
     dispatch(fetchGasSales(params));
     dispatch(fetchCustomers());
@@ -100,6 +104,7 @@ const GasSale = () => {
         xNum('Rate', (s) => Number(s.rate)),
         xNum('Products', (s) => Number(s.products_amount) || ''),
         xNum('Service charges', (s) => Number(s.service_charges) || ''),
+        xNum('Discount', (s) => Number(s.discount) || ''),
         xText('Service note', (s) => s.service_note),
         xNum('Total', (s) => Number(s.total_amount)),
         xNum('Paid at sale', (s) => Number(s.paid_amount)),
@@ -119,6 +124,7 @@ const GasSale = () => {
         </div>
         <div className="page-actions">
           <ExcelButton onExport={exportExcel} count={visibleSales.length} />
+          <SalePricesButton />
           {can('gas-sales.create') && (<button onClick={() => setFormSale(null)} className="btn-primary flex items-center space-x-2 text-sm shadow-md shadow-[#A5D6A7]/25 cursor-pointer">
           <FaPlus size={12} />
           <span>New Parchun Sale</span>
@@ -242,7 +248,10 @@ const GasSale = () => {
                       )}
                     </td>
                     <td className={`${tdClass} text-right`}>{formatCurrency(Number(s.rate))}</td>
-                    <td className={`${tdClass} text-right font-bold`}>{formatCurrency(Number(s.total_amount))}</td>
+                    <td className={`${tdClass} text-right font-bold`}>
+                      {formatCurrency(Number(s.total_amount))}
+                      {Number(s.discount) > 0 && <div className="text-[11px] font-normal text-amber-600 dark:text-amber-400">discount {formatCurrency(Number(s.discount))}</div>}
+                    </td>
                     <td className={`${tdClass} text-right ${due > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                       {formatCurrency(Number(s.paid_amount))}
                       {s.payment_method && <div className="text-[11px] text-slate-400">{s.payment_method}</div>}
@@ -276,6 +285,7 @@ const GasSale = () => {
       )}
 
       {receiptId && <SaleReceipt type="gas" saleId={receiptId} onClose={() => setReceiptId(null)} />}
+      {messageSaleId && <SaleMessage type="gas" saleId={messageSaleId} onClose={() => setMessageSaleId(null)} />}
     </div>
   );
 };

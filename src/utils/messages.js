@@ -1,0 +1,54 @@
+import { formatCurrency } from './helpers';
+import { BUSINESS_NAME } from './constants';
+
+// The app only opens WhatsApp / SMS with the text ready; the user presses Send there. Nothing is sent from the server.
+
+/** "0300-1234567", "+92 300 1234567" or "3001234567" -> "923001234567". null when it is not a mobile number. */
+export const toMobileNumber = (phone) => {
+  const raw = String(phone || '').trim();
+  const digits = raw.replace(/\D/g, '').replace(/^00/, '');
+  const pakistani = digits.match(/^(?:92)?0?(3\d{9})$/);
+  if (pakistani) return `92${pakistani[1]}`;
+  // A number of another country must be written with its code: +971...
+  return /^(\+|00)/.test(raw) && !digits.startsWith('92') && /^\d{10,15}$/.test(digits) ? digits : null;
+};
+
+export const whatsAppLink = (number, text) => `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+// "?&body=" works on both Android and iPhone
+export const smsLink = (number, text) => `sms:+${number}?&body=${encodeURIComponent(text)}`;
+
+const money = (n) => formatCurrency(n).replace(/ /g, ' ');
+const signature = (branch) => `Thank you,\n${BUSINESS_NAME}${branch ? ` (${branch})` : ''}`;
+const lines = (...list) => list.filter(Boolean).join('\n');
+
+/** bill: what loadSaleBill returns */
+export const billMessage = ({ sale, items, paid, balance, pendingEmpties }) =>
+  lines(
+    `Dear ${sale.customer.name},`,
+    `Bill ${sale.invoice_number} (${sale.sale_date})`,
+    // "2 x 15kg Cylinder", but "5kg LPG Gas"
+    ...items.map((i) => `${i.qty}${String(i.qty).endsWith('kg') ? '' : ' x'} ${i.name}: ${money(i.total)}`),
+    Number(sale.discount) > 0 && `Discount: ${money(sale.discount)}`,
+    `Total: ${money(sale.total_amount)}`,
+    `Paid: ${money(paid)}`,
+    balance !== null && balance !== undefined && `Your total balance: ${money(balance)}`,
+    Number(pendingEmpties) > 0 && `Empty cylinders to return: ${pendingEmpties}`,
+    signature(sale.branch?.name)
+  );
+
+export const paymentMessage = ({ customer, amount, date, balance }) =>
+  lines(
+    `Dear ${customer.name},`,
+    `We received your payment of ${money(amount)} (${date}).`,
+    `Your total balance: ${money(balance)}`,
+    signature(customer.branch?.name)
+  );
+
+/** Reminder: what the customer still has to pay and the empty cylinders still to return */
+export const reminderMessage = ({ customer, balance, pendingEmpties }) =>
+  lines(
+    `Dear ${customer.name},`,
+    balance > 0 && `Your balance is ${money(balance)}. Please pay it soon.`,
+    pendingEmpties > 0 && `Empty cylinders to return: ${pendingEmpties}`,
+    signature(customer.branch?.name)
+  );

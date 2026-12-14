@@ -5,12 +5,14 @@ import { can } from '../../utils/permissions';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaTimes, FaMoneyBillWave, FaUndo, FaTrash, FaPrint } from 'react-icons/fa';
+import { FaTimes, FaMoneyBillWave, FaUndo, FaTrash, FaPrint, FaWhatsapp } from 'react-icons/fa';
 import SaleReceipt from '../sales/SaleReceipt';
+import SendMessageModal from '../common/SendMessageModal';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { customerAPI } from '../../features/customers/customerAPI';
 import { formatCurrency } from '../../utils/helpers';
+import { paymentMessage, reminderMessage } from '../../utils/messages';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import CardTable from '../common/CardTable';
 
@@ -33,6 +35,7 @@ const CustomerLedger = ({ customer, startWithPayment = false, onClose, onChanged
   const [ledger, setLedger] = useState(null);
   const [loading, setLoading] = useState(true);
   const [receipt, setReceipt] = useState(null); // { type, id } of the bill being printed
+  const [message, setMessage] = useState(null); // { title, text } of the message being sent
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
 
@@ -133,7 +136,7 @@ const CustomerLedger = ({ customer, startWithPayment = false, onClose, onChanged
     e.preventDefault();
     setSaving(true);
     try {
-      await customerAPI.receivePayment({
+      const res = await customerAPI.receivePayment({
         ...paymentForm,
         customer_id: customer.id,
         branch_id: Number(paymentForm.branch_id),
@@ -141,6 +144,10 @@ const CustomerLedger = ({ customer, startWithPayment = false, onClose, onChanged
       });
       setPaymentForm((f) => ({ ...f, amount: '', reference_no: '' }));
       afterSave('Payment received.');
+      setMessage({
+        title: 'Payment saved: tell the customer',
+        text: paymentMessage({ customer, amount: res.data.payment.amount, date: paymentForm.payment_date, balance: res.data.customer_balance }),
+      });
     } catch {
       // e.g. "Customer advance is not allowed..." — shown by interceptor
     } finally {
@@ -233,6 +240,21 @@ const CustomerLedger = ({ customer, startWithPayment = false, onClose, onChanged
               <p className={`text-2xl font-black mt-1 ${summary?.current_balance > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                 {formatCurrency(summary?.current_balance || 0)}
               </p>
+              {(summary?.current_balance > 0 || pending.length > 0) && (
+                <button
+                  onClick={() => setMessage({
+                    title: 'Send Reminder',
+                    text: reminderMessage({
+                      customer,
+                      balance: summary.current_balance,
+                      pendingEmpties: pending.reduce((sum, p) => sum + Number(p.pending), 0),
+                    }),
+                  })}
+                  className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  <FaWhatsapp /> Send reminder
+                </button>
+              )}
             </div>
             <div className="card-premium">
               <p className="text-xs text-slate-400 font-bold uppercase">Pending Empty Cylinders</p>
@@ -477,6 +499,7 @@ const CustomerLedger = ({ customer, startWithPayment = false, onClose, onChanged
             </div>
           )}
         </motion.div>
+        {message && <SendMessageModal customer={customer} title={message.title} text={message.text} onClose={() => setMessage(null)} />}
         {receipt && <SaleReceipt type={receipt.type} saleId={receipt.id} onClose={() => setReceipt(null)} />}
       </div>
     </AnimatePresence>,
