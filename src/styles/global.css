@@ -625,10 +625,13 @@ aside a.bg-\[\#9B1C1C\] span.bg-white {
 }
 
 /* ========== RECEIPT PAPER: always white with black ink, even in dark mode ========== */
+/* .receipt-slip: the same slip inside the "Send Bill" window (made into a picture for WhatsApp) */
 #thermal-receipt-printable,
 .dark #thermal-receipt-printable,
 .dark #thermal-receipt-printable.bg-white,
-.dark #thermal-receipt-printable .bg-white {
+.dark #thermal-receipt-printable .bg-white,
+.receipt-slip.receipt-slip.receipt-slip,
+.receipt-slip.receipt-slip.receipt-slip * {
   background-color: #ffffff !important;
   color: #000000 !important;
   color-scheme: light;

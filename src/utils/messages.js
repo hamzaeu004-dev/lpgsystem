@@ -13,7 +13,8 @@ export const toMobileNumber = (phone) => {
   return /^(\+|00)/.test(raw) && !digits.startsWith('92') && /^\d{10,15}$/.test(digits) ? digits : null;
 };
 
-export const whatsAppLink = (number, text) => `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+export const whatsAppChat = (number) => `https://wa.me/${number}`;
+export const whatsAppLink = (number, text) => `${whatsAppChat(number)}?text=${encodeURIComponent(text)}`;
 // "?&body=" works on both Android and iPhone
 export const smsLink = (number, text) => `sms:+${number}?&body=${encodeURIComponent(text)}`;
 
@@ -52,3 +53,24 @@ export const reminderMessage = ({ customer, balance, pendingEmpties }) =>
     pendingEmpties > 0 && `Empty cylinders to return: ${pendingEmpties}`,
     signature(customer.branch?.name)
   );
+
+/** committee, member: as in the committee API. paid: the installment just received */
+export const committeePaymentMessage = ({ committee, member, paid, date }) =>
+  lines(
+    `Dear ${member.name},`,
+    `We received ${money(paid)} for ${committee.name} (${date}).`,
+    `Total paid: ${money(member.paid)} of ${money(committee.pot)}`,
+    member.due_now > 0 && `Still due: ${money(member.due_now)}`,
+    signature()
+  );
+
+/** One message for everything the member is short, not one per installment */
+export const committeeReminderMessage = ({ committee, member }) => {
+  const count = member.shorts.length;
+  return lines(
+    `Dear ${member.name},`,
+    `Your total pending amount for ${committee.name} is ${money(member.due_now)} (${count} ${committee.round_days ? 'day' : 'month'}${count === 1 ? '' : 's'}).`,
+    'Please clear it soon.',
+    signature()
+  );
+};

@@ -19,7 +19,7 @@ const PAGE_TITLES = {
   '/expense': 'Expense',
   '/cash': 'Cash In / Out',
   '/suppliers': 'Suppliers',
-  '/committee-collection': 'Committee Collection',
+  '/committee-collection': 'Committee',
   '/shops': 'Branches',
   '/customers': 'Customers',
   '/cylinders': 'Assets & Stock',
@@ -184,23 +184,15 @@ const Header = ({ toggleSidebar }) => {
       </div>
 
       <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
-        {/* Single Global Theme Toggle */}
+        {/* Light / dark mode: the icon shows the mode it switches to */}
         <button
+          type="button"
           onClick={toggleTheme}
-          title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          className="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center space-x-1.5 transition-all cursor-pointer border shadow-xs bg-white dark:bg-slate-800 text-slate-700 dark:text-amber-300 border-slate-200 dark:border-slate-700"
+          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          className="p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
         >
-          {isDark ? (
-            <>
-              <FaSun className="text-amber-400 text-sm" />
-              <span className="hidden sm:inline">Light</span>
-            </>
-          ) : (
-            <>
-              <FaMoon className="text-indigo-600 dark:text-indigo-400 text-sm" />
-              <span className="hidden sm:inline">Dark</span>
-            </>
-          )}
+          {isDark ? <FaSun size={18} /> : <FaMoon size={18} />}
         </button>
 
         {/* Notifications Dropdown Container */}

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import SendMessageModal from '../common/SendMessageModal';
+import ReceiptSlip from './ReceiptSlip';
 import { loadSaleBill } from './saleBill';
 import { billMessage } from '../../utils/messages';
 
@@ -18,7 +19,10 @@ const SaleMessage = ({ type, saleId, onClose }) => {
   }, [type, saleId]);
 
   if (!bill?.sale.customer) return null;
-  return <SendMessageModal title="Sale saved: send the bill" customer={bill.sale.customer} text={billMessage(bill)} onClose={onClose} />;
+  return (
+    <SendMessageModal title="Sale saved: send the bill" customer={bill.sale.customer} text={billMessage(bill)}
+      slip={{ name: `Bill-${bill.sale.invoice_number}`, render: (props) => <ReceiptSlip bill={bill} {...props} /> }} onClose={onClose} />
+  );
 };
 
 export default SaleMessage;

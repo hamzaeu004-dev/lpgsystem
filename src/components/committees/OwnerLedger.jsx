@@ -1,0 +1,591 @@
+import React, { useState } from 'react';
+import {
+  FaPlus, FaSearch, FaHistory, FaCheckCircle, FaPhoneAlt, FaExclamationCircle, FaPrint, FaWallet,
+  FaArrowUp, FaArrowDown, FaTrashAlt, FaFileInvoiceDollar, FaCoins,
+} from 'react-icons/fa';
+import toast from 'react-hot-toast';
+import CardTable from '../common/CardTable';
+import {
+  Badge, EmptyState, Field, Modal, ModalActions, Progress, StatCard, TONE, fmt, inputCls, tdCls, thCls, toolbarInputCls,
+} from '../common/ui';
+
+/** Money the owner borrowed or lent personally. Still saved in this browser only, not on the server. */
+const OwnerLedger = () => {
+  const [ownerTypeFilter, setOwnerTypeFilter] = useState('All');
+  const [ownerStatusFilter, setOwnerStatusFilter] = useState('All');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [isOwnerModalOpen, setIsOwnerModalOpen] = useState(false);
+  const [isOwnerTxnModalOpen, setIsOwnerTxnModalOpen] = useState(false);
+  const [selectedOwnerParty, setSelectedOwnerParty] = useState(null);
+  const [selectedPartyHistory, setSelectedPartyHistory] = useState(null);
+
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  // Load Owner Personal Ledger Parties
+  const loadSavedOwnerParties = () => {
+    try {
+      const saved = localStorage.getItem('lpg_erp_owner_lenden_parties');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Failed to load owner ledger parties from localStorage', e);
+    }
+    return [];
+  };
+
+  // Load Owner Personal Ledger History Logs
+  const loadSavedOwnerHistory = () => {
+    try {
+      const saved = localStorage.getItem('lpg_erp_owner_lenden_history');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Failed to load owner ledger history from localStorage', e);
+    }
+    return [];
+  };
+
+  const [ownerParties, setOwnerParties] = useState(loadSavedOwnerParties);
+  const [ownerHistory, setOwnerHistory] = useState(loadSavedOwnerHistory);
+
+  const updateOwnerPartiesState = (newParties) => {
+    setOwnerParties(newParties);
+    try {
+      localStorage.setItem('lpg_erp_owner_lenden_parties', JSON.stringify(newParties));
+    } catch (e) {
+      console.error('Failed to save owner ledger parties', e);
+    }
+  };
+
+  const updateOwnerHistoryState = (newHistory) => {
+    setOwnerHistory(newHistory);
+    try {
+      localStorage.setItem('lpg_erp_owner_lenden_history', JSON.stringify(newHistory));
+    } catch (e) {
+      console.error('Failed to save owner ledger history', e);
+    }
+  };
+
+  const [ownerPartyForm, setOwnerPartyForm] = useState({
+    name: '',
+    phone: '',
+    type: 'Borrowed', // 'Borrowed' | 'Lent'
+    amount: '',
+    date: todayStr,
+    notes: ''
+  });
+
+  const [ownerTxnForm, setOwnerTxnForm] = useState({
+    amount: '',
+    date: todayStr,
+    paymentMode: 'Cash',
+    notes: ''
+  });
+
+  const handleAddOwnerParty = (e) => {
+    e.preventDefault();
+    if (!ownerPartyForm.name || !ownerPartyForm.amount) {
+      toast.error('Please enter Contact Name and Amount');
+      return;
+    }
+
+    const amountNum = parseFloat(ownerPartyForm.amount);
+    const newParty = {
+      id: Date.now(),
+      name: ownerPartyForm.name,
+      phone: ownerPartyForm.phone || 'N/A',
+      type: ownerPartyForm.type, // 'Borrowed' | 'Lent'
+      initialAmount: amountNum,
+      totalReturned: 0,
+      date: ownerPartyForm.date || todayStr,
+      notes: ownerPartyForm.notes || '',
+      status: 'Active'
+    };
+
+    updateOwnerPartiesState([newParty, ...ownerParties]);
+    toast.success(`Personal record added for ${newParty.name}`);
+    setIsOwnerModalOpen(false);
+    setOwnerPartyForm({
+      name: '',
+      phone: '',
+      type: 'Borrowed',
+      amount: '',
+      date: todayStr,
+      notes: ''
+    });
+  };
+
+  const handleRecordOwnerTxn = (e) => {
+    e.preventDefault();
+    if (!selectedOwnerParty || !ownerTxnForm.amount) {
+      toast.error('Please enter a valid amount');
+      return;
+    }
+
+    const amountNum = parseFloat(ownerTxnForm.amount);
+    const updatedReturned = selectedOwnerParty.totalReturned + amountNum;
+    const isCleared = updatedReturned >= selectedOwnerParty.initialAmount;
+
+    // Determine Txn Type Label
+    const txnType = selectedOwnerParty.type === 'Borrowed' ? 'Pay_Back' : 'Receive_Back';
+
+    const newTxn = {
+      id: `OLD-${1000 + ownerHistory.length + 1}`,
+      partyId: selectedOwnerParty.id,
+      partyName: selectedOwnerParty.name,
+      txnType,
+      amount: amountNum,
+      date: ownerTxnForm.date || todayStr,
+      paymentMode: ownerTxnForm.paymentMode,
+      notes: ownerTxnForm.notes || (txnType === 'Pay_Back' ? 'Loan Repayment Sent' : 'Loan Repayment Received')
+    };
+
+    updateOwnerHistoryState([newTxn, ...ownerHistory]);
+
+    // Update Party Status and totalReturned
+    updateOwnerPartiesState(
+      ownerParties.map((p) => {
+        if (p.id === selectedOwnerParty.id) {
+          return {
+            ...p,
+            totalReturned: updatedReturned,
+            status: isCleared ? 'Cleared' : 'Active'
+          };
+        }
+        return p;
+      })
+    );
+
+    toast.success(
+      txnType === 'Pay_Back'
+        ? `Paid back Rs. ${amountNum.toLocaleString()} to ${selectedOwnerParty.name}`
+        : `Received back Rs. ${amountNum.toLocaleString()} from ${selectedOwnerParty.name}`
+    );
+
+    setIsOwnerTxnModalOpen(false);
+    setSelectedOwnerParty(null);
+    setOwnerTxnForm({ amount: '', date: todayStr, paymentMode: 'Cash', notes: '' });
+  };
+
+  const handleDeleteOwnerParty = (partyId) => {
+    if (window.confirm('Are you sure you want to delete this personal loan record?')) {
+      const updated = ownerParties.filter((p) => p.id !== partyId);
+      updateOwnerPartiesState(updated);
+      toast.success('Record deleted successfully');
+    }
+  };
+
+  const totalBorrowedInitial = ownerParties
+    .filter((p) => p.type === 'Borrowed')
+    .reduce((sum, p) => sum + p.initialAmount, 0);
+
+  const totalBorrowedReturned = ownerParties
+    .filter((p) => p.type === 'Borrowed')
+    .reduce((sum, p) => sum + p.totalReturned, 0);
+
+  const totalPayableRemaining = Math.max(0, totalBorrowedInitial - totalBorrowedReturned);
+
+  const totalLentInitial = ownerParties
+    .filter((p) => p.type === 'Lent')
+    .reduce((sum, p) => sum + p.initialAmount, 0);
+
+  const totalLentReturned = ownerParties
+    .filter((p) => p.type === 'Lent')
+    .reduce((sum, p) => sum + p.totalReturned, 0);
+
+  const totalReceivableRemaining = Math.max(0, totalLentInitial - totalLentReturned);
+
+  const displayedOwnerParties = ownerParties.filter((p) => {
+    const matchSearch =
+      p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      p.phone.includes(searchTerm) ||
+      (p.notes && p.notes.toLowerCase().includes(searchTerm.toLowerCase()));
+
+    const matchType = ownerTypeFilter === 'All' || p.type === ownerTypeFilter;
+    const matchStatus = ownerStatusFilter === 'All' || p.status === ownerStatusFilter;
+
+    return matchSearch && matchType && matchStatus;
+  });
+
+  const closeOwnerTxnModal = () => {
+    setIsOwnerTxnModalOpen(false);
+    setSelectedOwnerParty(null);
+  };
+
+  const selectedPartyTxns = selectedPartyHistory
+    ? ownerHistory.filter((h) => h.partyId === selectedPartyHistory.id)
+    : [];
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <StatCard icon={FaArrowDown} tone="amber" label="Total Borrowed" value={fmt(totalBorrowedInitial)} hint={`Paid back ${fmt(totalBorrowedReturned)}`} />
+        <StatCard icon={FaExclamationCircle} tone="rose" label="Remaining Payable" value={fmt(totalPayableRemaining)} hint="Owner still has to pay" />
+        <StatCard icon={FaArrowUp} tone="blue" label="Total Lent" value={fmt(totalLentInitial)} hint={`Received back ${fmt(totalLentReturned)}`} />
+        <StatCard icon={FaWallet} tone="emerald" label="Remaining Receivable" value={fmt(totalReceivableRemaining)} hint="Owner still has to receive" />
+      </div>
+
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <h2 className="text-sm font-black text-slate-900 dark:text-white">Owner Personal Ledger ({displayedOwnerParties.length})</h2>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto">
+            <select value={ownerTypeFilter} onChange={(e) => setOwnerTypeFilter(e.target.value)} className={toolbarInputCls}>
+              <option value="All">All types</option>
+              <option value="Borrowed">Borrowed (taken)</option>
+              <option value="Lent">Lent (given)</option>
+            </select>
+            <select value={ownerStatusFilter} onChange={(e) => setOwnerStatusFilter(e.target.value)} className={toolbarInputCls}>
+              <option value="All">All status</option>
+              <option value="Active">Balance pending</option>
+              <option value="Cleared">Cleared</option>
+            </select>
+            <div className="relative w-full sm:w-56">
+              <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 pointer-events-none" />
+              <input type="text" placeholder="Search name, phone…" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+                className={`${toolbarInputCls} !w-full !pl-9`} />
+            </div>
+            <button onClick={() => setIsOwnerModalOpen(true)} className="btn-primary gap-2 !px-4 !py-2 !text-xs whitespace-nowrap cursor-pointer">
+              <FaPlus className="text-[10px]" /> Add Loan Record
+            </button>
+          </div>
+        </div>
+
+        {displayedOwnerParties.length === 0 ? (
+            <EmptyState
+              icon={FaWallet}
+              title={ownerParties.length === 0 ? 'No loan records yet' : 'No matching records'}
+              text={ownerParties.length === 0 ? 'Track money the owner borrowed or lent personally.' : 'Try a different search or filter.'}
+              action={
+                ownerParties.length === 0 && (
+                  <button onClick={() => setIsOwnerModalOpen(true)} className="btn-primary gap-2 !px-4 !py-2 !text-xs">
+                    <FaPlus className="text-[10px]" /> Add Loan Record
+                  </button>
+                )
+              }
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <CardTable className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+                <thead className="bg-slate-50 dark:bg-slate-800/60 uppercase text-[10px] tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className={thCls}>Party</th>
+                    <th className={thCls}>Type</th>
+                    <th className={`${thCls} hidden xl:table-cell`}>Settled / Amount</th>
+                    <th className={`${thCls} text-right`}>Balance</th>
+                    <th className={`${thCls} text-right`}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {displayedOwnerParties.map((p) => {
+                    const remaining = Math.max(0, p.initialAmount - p.totalReturned);
+                    const isBorrowed = p.type === 'Borrowed';
+                    const cleared = p.status === 'Cleared';
+
+                    return (
+                      <tr key={p.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                        <td className={`${tdCls} max-w-[320px]`}>
+                          <div className="flex items-center gap-3">
+                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-xs shrink-0 ${isBorrowed ? TONE.amber.icon : TONE.blue.icon}`}>
+                              {isBorrowed ? <FaArrowDown /> : <FaArrowUp />}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 dark:text-white truncate">{p.name}</p>
+                              <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+                                <FaPhoneAlt className="text-[8px]" /> {p.phone}
+                                <span className="text-slate-300 dark:text-slate-600">•</span> {p.date}
+                              </p>
+                              {p.notes && (
+                                <p className="text-[11px] text-slate-500 mt-0.5 truncate" title={p.notes}>
+                                  {p.notes}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className={tdCls}>
+                          {isBorrowed ? (
+                            <Badge tone="amber" icon={FaArrowDown}>Borrowed</Badge>
+                          ) : (
+                            <Badge tone="blue" icon={FaArrowUp}>Lent</Badge>
+                          )}
+                        </td>
+                        <td className={`${tdCls} hidden xl:table-cell min-w-[200px]`}>
+                          <p className="tabular-nums">
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">{fmt(p.totalReturned)}</span>
+                            <span className="text-slate-400"> of {fmt(p.initialAmount)}</span>
+                          </p>
+                          <Progress value={p.totalReturned} max={p.initialAmount} tone={cleared ? 'emerald' : isBorrowed ? 'amber' : 'blue'} />
+                        </td>
+                        <td className={`${tdCls} text-right`}>
+                          {cleared || remaining === 0 ? (
+                            <Badge tone="emerald" icon={FaCheckCircle}>Cleared</Badge>
+                          ) : (
+                            <>
+                              <p className={`font-black tabular-nums ${isBorrowed ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                                {fmt(remaining)}
+                              </p>
+                              <p className="text-[10px] text-slate-400 font-semibold mt-0.5">{isBorrowed ? 'To pay' : 'To receive'}</p>
+                            </>
+                          )}
+                        </td>
+                        <td className={`${tdCls} text-right`}>
+                          <div className="inline-flex items-center gap-1.5">
+                            {!cleared && (
+                              <button
+                                onClick={() => {
+                                  setSelectedOwnerParty(p);
+                                  setOwnerTxnForm({ amount: remaining.toString(), date: todayStr, paymentMode: 'Cash', notes: '' });
+                                  setIsOwnerTxnModalOpen(true);
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800 text-xs cursor-pointer"
+                              >
+                                {isBorrowed ? 'Pay Back' : 'Receive'}
+                              </button>
+                            )}
+                            <button
+                              onClick={() => setSelectedPartyHistory(p)}
+                              className="p-2 rounded-lg text-slate-500 border border-slate-200 dark:border-slate-700 cursor-pointer"
+                              title="View ledger history"
+                              aria-label="View ledger history"
+                            >
+                              <FaHistory />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteOwnerParty(p.id)}
+                              className="p-2 rounded-lg text-slate-400 border border-slate-200 dark:border-slate-700 cursor-pointer"
+                              title="Delete record"
+                              aria-label="Delete record"
+                            >
+                              <FaTrashAlt />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </CardTable>
+            </div>
+          )}
+      </div>
+
+      {/* Add owner loan record */}
+      {isOwnerModalOpen && (
+        <Modal title="Add Owner Loan Record" subtitle="Personal money borrowed or lent by the owner" icon={FaWallet} onClose={() => setIsOwnerModalOpen(false)}>
+          <form onSubmit={handleAddOwnerParty} className="space-y-4">
+            <div>
+              <span className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Type<span className="text-rose-500"> *</span>
+              </span>
+              <div className="grid grid-cols-2 gap-2.5">
+                {[
+                  { value: 'Borrowed', label: 'Borrowed', sub: 'Owner took money', icon: FaArrowDown, active: 'border-amber-500 bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200' },
+                  { value: 'Lent', label: 'Lent', sub: 'Owner gave money', icon: FaArrowUp, active: 'border-blue-500 bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200' }
+                ].map(({ value, label, sub, icon: Icon, active }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setOwnerPartyForm({ ...ownerPartyForm, type: value })}
+                    className={`p-3 rounded-xl border-2 text-left cursor-pointer ${ownerPartyForm.type === value
+                      ? active
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                      }`}
+                  >
+                    <span className="flex items-center gap-2 text-xs font-black">
+                      <Icon /> {label}
+                    </span>
+                    <span className="block text-[11px] font-medium opacity-80 mt-0.5">{sub}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <Field label="Contact / party name" required>
+              <input
+                type="text"
+                placeholder="e.g. Haji Rafiq Sahib"
+                value={ownerPartyForm.name}
+                onChange={(e) => setOwnerPartyForm({ ...ownerPartyForm, name: e.target.value })}
+                className={`${inputCls} font-semibold`}
+                required
+              />
+            </Field>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field label="Phone">
+                <input
+                  type="text"
+                  placeholder="e.g. 0300-1234567"
+                  value={ownerPartyForm.phone}
+                  onChange={(e) => setOwnerPartyForm({ ...ownerPartyForm, phone: e.target.value })}
+                  className={inputCls}
+                />
+              </Field>
+              <Field label="Amount (Rs.)" required>
+                <input
+                  type="number"
+                  min="1"
+                  placeholder="e.g. 100000"
+                  value={ownerPartyForm.amount}
+                  onChange={(e) => setOwnerPartyForm({ ...ownerPartyForm, amount: e.target.value })}
+                  className={`${inputCls} font-black tabular-nums`}
+                  required
+                />
+              </Field>
+            </div>
+
+            <Field label="Date">
+              <input type="date" value={ownerPartyForm.date} onChange={(e) => setOwnerPartyForm({ ...ownerPartyForm, date: e.target.value })} className={inputCls} />
+            </Field>
+
+            <Field label="Reason / notes">
+              <textarea
+                rows="2"
+                placeholder="e.g. Borrowed for emergency stock purchase"
+                value={ownerPartyForm.notes}
+                onChange={(e) => setOwnerPartyForm({ ...ownerPartyForm, notes: e.target.value })}
+                className={`${inputCls} resize-none`}
+              />
+            </Field>
+
+            <ModalActions onCancel={() => setIsOwnerModalOpen(false)} submitLabel="Save Record" />
+          </form>
+        </Modal>
+      )}
+
+      {/* Pay back / receive back */}
+      {isOwnerTxnModalOpen && selectedOwnerParty && (
+        <Modal
+          title={selectedOwnerParty.type === 'Borrowed' ? 'Pay Back Loan' : 'Receive Loan Return'}
+          subtitle={selectedOwnerParty.name}
+          icon={FaCoins}
+          onClose={closeOwnerTxnModal}
+        >
+          <form onSubmit={handleRecordOwnerTxn} className="space-y-4">
+            <div className="grid grid-cols-3 rounded-xl border border-slate-200 dark:border-slate-700 divide-x divide-slate-200 dark:divide-slate-700 text-center">
+              {[
+                ['Amount', fmt(selectedOwnerParty.initialAmount), 'text-slate-900 dark:text-white'],
+                ['Settled', fmt(selectedOwnerParty.totalReturned), 'text-emerald-600 dark:text-emerald-400'],
+                ['Balance', fmt(Math.max(0, selectedOwnerParty.initialAmount - selectedOwnerParty.totalReturned)), 'text-rose-600 dark:text-rose-400']
+              ].map(([k, v, cls]) => (
+                <div key={k} className="px-2 py-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{k}</p>
+                  <p className={`text-xs font-black mt-0.5 tabular-nums ${cls}`}>{v}</p>
+                </div>
+              ))}
+            </div>
+
+            <Field label={selectedOwnerParty.type === 'Borrowed' ? 'Amount paying back (Rs.)' : 'Amount receiving back (Rs.)'} required>
+              <input
+                type="number"
+                min="1"
+                placeholder="Enter amount"
+                value={ownerTxnForm.amount}
+                onChange={(e) => setOwnerTxnForm({ ...ownerTxnForm, amount: e.target.value })}
+                className={`${inputCls} font-black tabular-nums`}
+                required
+              />
+            </Field>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field label="Date">
+                <input type="date" value={ownerTxnForm.date} onChange={(e) => setOwnerTxnForm({ ...ownerTxnForm, date: e.target.value })} className={inputCls} />
+              </Field>
+              <Field label="Payment mode">
+                <select value={ownerTxnForm.paymentMode} onChange={(e) => setOwnerTxnForm({ ...ownerTxnForm, paymentMode: e.target.value })} className={inputCls}>
+                  <option value="Cash">Cash</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="Cheque">Cheque</option>
+                  <option value="Online App">Online App</option>
+                </select>
+              </Field>
+            </div>
+
+            <Field label="Notes / reference">
+              <input
+                type="text"
+                placeholder="e.g. Partial repayment"
+                value={ownerTxnForm.notes}
+                onChange={(e) => setOwnerTxnForm({ ...ownerTxnForm, notes: e.target.value })}
+                className={inputCls}
+              />
+            </Field>
+
+            <ModalActions onCancel={closeOwnerTxnModal} submitLabel="Confirm Entry" />
+          </form>
+        </Modal>
+      )}
+
+      {/* Owner party ledger history */}
+      {selectedPartyHistory && (
+        <Modal
+          title={`${selectedPartyHistory.name} — Ledger`}
+          subtitle={`${selectedPartyHistory.type === 'Borrowed' ? 'Borrowed (taken)' : 'Lent (given)'} • ${selectedPartyHistory.phone}`}
+          icon={FaFileInvoiceDollar}
+          onClose={() => setSelectedPartyHistory(null)}
+          maxWidth="max-w-2xl"
+          closeOnBackdrop
+        >
+          <div className="grid grid-cols-3 rounded-xl border border-slate-200 dark:border-slate-700 divide-x divide-slate-200 dark:divide-slate-700 text-center mb-4">
+            {[
+              ['Amount', fmt(selectedPartyHistory.initialAmount), 'text-slate-900 dark:text-white'],
+              ['Settled', fmt(selectedPartyHistory.totalReturned), 'text-emerald-600 dark:text-emerald-400'],
+              ['Balance', fmt(Math.max(0, selectedPartyHistory.initialAmount - selectedPartyHistory.totalReturned)), 'text-rose-600 dark:text-rose-400']
+            ].map(([k, v, cls]) => (
+              <div key={k} className="px-2 py-3">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{k}</p>
+                <p className={`text-sm font-black mt-0.5 tabular-nums ${cls}`}>{v}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="max-h-72 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700">
+            {selectedPartyTxns.length === 0 ? (
+              <p className="p-8 text-center text-slate-400 text-xs">No repayment transactions recorded yet.</p>
+            ) : (
+              <CardTable className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+                <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[10px] uppercase tracking-wider font-bold text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2.5">Date</th>
+                    <th className="px-3 py-2.5">Type</th>
+                    <th className="px-3 py-2.5">Mode</th>
+                    <th className="px-3 py-2.5 text-right">Amount</th>
+                    <th className="px-3 py-2.5">Notes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {selectedPartyTxns.map((h) => (
+                    <tr key={h.id}>
+                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">{h.date}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        {h.txnType === 'Pay_Back' ? <Badge tone="amber">Paid back</Badge> : <Badge tone="blue">Received</Badge>}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">{h.paymentMode}</td>
+                      <td className="px-3 py-2.5 text-right font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap tabular-nums">{fmt(h.amount)}</td>
+                      <td className="px-3 py-2.5 text-slate-500">{h.notes}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </CardTable>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between pt-4 mt-4 border-t border-slate-100 dark:border-slate-800">
+            <button
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              <FaPrint /> Print Statement
+            </button>
+            <button
+              onClick={() => setSelectedPartyHistory(null)}
+              className="px-5 py-2.5 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+};
+
+export default OwnerLedger;

@@ -69,7 +69,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
 
     // Setup, other and reports
     { path: '/shops', label: 'Branches', icon: <FaStore /> },
-    { path: '/committee-collection', label: 'Committee Collection', icon: <FaHandHoldingUsd /> },
+    { path: '/committee-collection', label: 'Committee', icon: <FaHandHoldingUsd /> },
     { path: '/reports', label: 'Reports', icon: <FaChartPie /> },
     { path: '/users', label: 'Users & Roles', icon: <FaUserShield /> },
     { path: '/settings', label: 'Settings', icon: <FaCog /> },

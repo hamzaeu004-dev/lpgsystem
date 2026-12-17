@@ -38,7 +38,7 @@ export const PAGE_PERMISSIONS = [
   { path: '/expense', perm: 'expenses.view' },
   { path: '/cash', perm: 'cash-entries.view' },
   { path: '/shops', perm: 'branches.view' },
-  { path: '/committee-collection', perm: 'owner' }, // not on the server yet: owner only
+  { path: '/committee-collection', perm: 'committees.view' },
   { path: '/reports', perm: 'reports.view' },
   { path: '/users', perm: ['users.view', 'roles.view'] },
   { path: '/settings', perm: null }, // everyone
