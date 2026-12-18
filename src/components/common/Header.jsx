@@ -20,6 +20,7 @@ const PAGE_TITLES = {
   '/cash': 'Cash In / Out',
   '/suppliers': 'Suppliers',
   '/committee-collection': 'Committee',
+  '/vehicles': 'Vehicles',
   '/shops': 'Branches',
   '/customers': 'Customers',
   '/cylinders': 'Assets & Stock',

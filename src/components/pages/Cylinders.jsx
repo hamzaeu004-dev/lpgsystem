@@ -22,6 +22,7 @@ import { cylinderAPI } from '../../features/cylinders/cylinderAPI';
 import TransferForm from '../stock/TransferForm';
 import TransferList from '../stock/TransferList';
 import { notifyTransferChanged, stockTransferAPI, transferLabel, transferQuantity } from '../../features/stockTransfers/stockTransferAPI';
+import { REGULATORS } from '../../utils/constants';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7]';
@@ -399,8 +400,7 @@ const Cylinders = () => {
               </select>
               <select value={regulator} onChange={(e) => setStockFilter({ ...stockFilter, regulator: e.target.value })} title="Regulator" className={filterClass}>
                 <option value="">All regulators</option>
-                <option value="20">Regulator 20</option>
-                <option value="22">Regulator 22</option>
+                {REGULATORS.map((r) => <option key={r} value={r}>Regulator {r}</option>)}
               </select>
               <select value={condition} onChange={(e) => setStockFilter({ ...stockFilter, condition: e.target.value })} title="Filled / empty" className={filterClass}>
                 <option value="">Filled and empty</option>
@@ -692,8 +692,7 @@ const Cylinders = () => {
                   <label className={labelClass}>Reg.</label>
                   <select value={row.regulator_number}
                     onChange={(e) => updateOpeningRow(index, 'regulator_number', e.target.value)} className={`${inputClass} cursor-pointer`}>
-                    <option value={20}>20</option>
-                    <option value={22}>22</option>
+                    {REGULATORS.map((r) => <option key={r} value={r}>{r}</option>)}
                   </select>
                 </div>
                 <div className="col-span-3 sm:col-span-2">

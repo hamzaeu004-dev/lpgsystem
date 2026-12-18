@@ -22,6 +22,7 @@ import {
   FaFire,
   FaTint,
   FaTruck,
+  FaTruckPickup,
   FaBoxOpen,
   FaUserShield
 } from 'react-icons/fa';
@@ -70,6 +71,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
     // Setup, other and reports
     { path: '/shops', label: 'Branches', icon: <FaStore /> },
     { path: '/committee-collection', label: 'Committee', icon: <FaHandHoldingUsd /> },
+    { path: '/vehicles', label: 'Vehicles', icon: <FaTruckPickup /> },
     { path: '/reports', label: 'Reports', icon: <FaChartPie /> },
     { path: '/users', label: 'Users & Roles', icon: <FaUserShield /> },
     { path: '/settings', label: 'Settings', icon: <FaCog /> },

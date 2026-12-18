@@ -19,3 +19,6 @@ export const EXPENSE_CATEGORIES = [
   'Government & License Fees',
   'Miscellaneous',
 ];
+
+// Regulator numbers: add a new one here and every form shows it (the server list is Stock::REGULATORS)
+export const REGULATORS = [20, 21, 22];

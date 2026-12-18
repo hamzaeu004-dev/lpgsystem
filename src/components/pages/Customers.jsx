@@ -12,6 +12,7 @@ import { fetchCustomers, createCustomer, updateCustomer, deleteCustomer } from '
 import { formatCurrency, cylinderList } from '../../utils/helpers';
 import CustomerLedger from '../customers/CustomerLedger';
 import { getCurrentUser } from '../../utils/authHelper';
+import { REGULATORS } from '../../utils/constants';
 import {
   FaUserPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaPowerOff,
   FaHandHoldingUsd, FaSort, FaSortUp, FaSortDown, FaChevronLeft, FaChevronRight,
@@ -22,7 +23,7 @@ const PAGE_SIZE = 20;
 const emptyForm = {
   name: '', type: 'domestic', phone: '', email: '', address: '', notes: '',
   branch_id: '', // admin picks; a branch user always gets their own branch
-  cylinder_ownership: 'own', issued_cylinders: '', security_deposit: '',
+  cylinder_ownership: 'own', own_regulator: '', issued_cylinders: '', security_deposit: '',
   opening_balance: '', // old dues from before the software
 };
 
@@ -160,6 +161,7 @@ const Customers = () => {
       address: customer.address || '',
       notes: customer.notes || '',
       cylinder_ownership: customer.cylinder_ownership || 'own',
+      own_regulator: customer.own_regulator || '',
       issued_cylinders: Number(customer.issued_cylinders) || '',
       security_deposit: Number(customer.security_deposit) || '',
       opening_balance: Number(customer.opening_balance) || '',
@@ -174,6 +176,7 @@ const Customers = () => {
     const isOurs = form.cylinder_ownership === 'ours';
     const data = {
       ...form,
+      own_regulator: isOurs ? null : Number(form.own_regulator) || null,
       issued_cylinders: isOurs ? Number(form.issued_cylinders) || 0 : 0,
       security_deposit: isOurs ? Number(form.security_deposit) || 0 : 0,
       opening_balance: Number(form.opening_balance) || 0,
@@ -445,7 +448,7 @@ const Customers = () => {
                           )}
                         </>
                       ) : (
-                        <span className="text-xs text-slate-400">Own cylinders</span>
+                        <span className="text-xs text-slate-400">Own cylinders{cust.own_regulator ? ` · reg ${cust.own_regulator}` : ''}</span>
                       )}
                       {/* From the last cylinder sale: our cylinders they took, their cylinders they gave */}
                       {cust.uses_ours?.length > 0 && (
@@ -480,7 +483,7 @@ const Customers = () => {
                     <div className="mt-1.5">{typeBadge(cust.type)}</div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                       Cylinders ({monthLabel}): <strong className="text-slate-900 dark:text-white">{cylinderCount(cust)}</strong>
-                      {' · '}{usesOurCylinders(cust) ? `Our cylinders: ${Number(cust.our_cylinders || 0)}` : 'Own cylinders'}
+                      {' · '}{usesOurCylinders(cust) ? `Our cylinders: ${Number(cust.our_cylinders || 0)}` : `Own cylinders${cust.own_regulator ? ` · reg ${cust.own_regulator}` : ''}`}
                     </div>
                   </div>
                   <div className={`font-black ${balanceClass(cust.balance)}`}>{formatCurrency(Number(cust.balance || 0))}</div>
@@ -589,6 +592,16 @@ const Customers = () => {
                       <option value="ours">Our cylinders</option>
                     </select>
                   </div>
+                  {form.cylinder_ownership === 'own' && (
+                    <div>
+                      <label className={labelClass}>Regulator no.</label>
+                      <select value={form.own_regulator} onChange={(e) => setForm({ ...form, own_regulator: e.target.value })}
+                        className={`${inputClass} cursor-pointer`} title="Regulator number of the customer's own cylinder">
+                        <option value="">Not noted</option>
+                        {REGULATORS.map((r) => <option key={r} value={r}>Regulator {r}</option>)}
+                      </select>
+                    </div>
+                  )}
                   {form.cylinder_ownership === 'ours' && (
                     <>
                       <div>

@@ -7,7 +7,7 @@ import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { purchaseAPI, useAutoInvoice } from '../../features/purchases/purchaseAPI';
 import { formatCurrency } from '../../utils/helpers';
-import { PAYMENT_METHODS } from '../../utils/constants';
+import { PAYMENT_METHODS, REGULATORS } from '../../utils/constants';
 import { can } from '../../utils/permissions';
 import RowField, { billRowClass } from '../common/RowField';
 
@@ -249,8 +249,7 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
                     <RowField label="Reg" className={`col-span-2 ${col.reg}`}>
                       <select value={item.regulator_number} onChange={(e) => setItem(index, 'regulator_number', e.target.value)}
                         className={`${inputClass} !mt-0 cursor-pointer lg:!px-1`}>
-                        <option value={20}>20</option>
-                        <option value={22}>22</option>
+                        {REGULATORS.map((r) => <option key={r} value={r}>{r}</option>)}
                       </select>
                     </RowField>
                     <RowField label="Condition" className={`col-span-3 ${col.cond}`}>

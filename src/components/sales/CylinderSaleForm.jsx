@@ -9,13 +9,14 @@ import { cylinderSaleAPI } from '../../features/cylinderSales/cylinderSaleAPI';
 import { cylinderAPI } from '../../features/cylinders/cylinderAPI';
 import { customerAPI } from '../../features/customers/customerAPI';
 import { formatCurrency, cylinderList } from '../../utils/helpers';
-import { PAYMENT_METHODS } from '../../utils/constants';
+import { PAYMENT_METHODS, REGULATORS } from '../../utils/constants';
 import SaleProductsSection, { productRowsFromBill, productPayload, productRowsTotal } from './SaleProductsSection';
 import ServiceChargesFields from './ServiceChargesFields';
 import DiscountField, { discountError } from './DiscountField';
 import { useSalePrices } from '../../features/salePrices/salePriceAPI';
 import { can } from '../../utils/permissions';
 import RowField, { billRowClass } from '../common/RowField';
+import CustomerSelect from '../common/CustomerSelect';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -349,12 +350,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
               </div>
               <div className="col-span-2 md:col-span-1">
                 <label className={labelClass}>Customer</label>
-                <select required disabled={isEdit} value={form.customer_id} onChange={(e) => handleCustomerChange(e.target.value)} className={`${inputClass} cursor-pointer`}>
-                  <option value="">Select customer</option>
-                  {customerOptions.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name} · {c.phone}</option>
-                  ))}
-                </select>
+                <CustomerSelect required disabled={isEdit} customers={customerOptions} value={form.customer_id} onChange={handleCustomerChange} className={inputClass} />
               </div>
               <div>
                 <label className={labelClass}>Date</label>
@@ -374,6 +370,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                   <strong className={Number(selectedCustomer.balance) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
                     {formatCurrency(Number(selectedCustomer.balance || 0))}
                   </strong>
+                  {selectedCustomer.cylinder_ownership !== 'ours' && selectedCustomer.own_regulator ? ` · Own cylinder reg ${selectedCustomer.own_regulator}` : ''}
                   {' · '}Pending empty:{' '}
                   {customerPendingTotal === 0 ? (
                     <strong className="text-emerald-600 dark:text-emerald-400">None</strong>
@@ -460,8 +457,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                         <RowField label="Reg" className="col-span-2 lg:col-span-1">
                           <select value={item.regulator_number} onChange={(e) => setItem(index, 'regulator_number', e.target.value)}
                             className={`${inputClass} !mt-0 cursor-pointer lg:!px-1`}>
-                            <option value={20}>20</option>
-                            <option value={22}>22</option>
+                            {REGULATORS.map((r) => <option key={r} value={r}>{r}</option>)}
                           </select>
                         </RowField>
                         <RowField label="For" className="col-span-3 lg:col-span-1">
@@ -527,8 +523,7 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
                             {item.empty_cylinder_size_id && (
                               <select value={item.empty_regulator_number || item.regulator_number} onChange={(e) => setItem(index, 'empty_regulator_number', e.target.value)}
                                 className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-0.5 text-[11px] cursor-pointer">
-                                <option value={20}>reg 20</option>
-                                <option value={22}>reg 22</option>
+                                {REGULATORS.map((r) => <option key={r} value={r}>reg {r}</option>)}
                               </select>
                             )}
                           </label>

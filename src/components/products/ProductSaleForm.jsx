@@ -11,6 +11,7 @@ import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import SaleProductsSection, { productPayload, productRowsTotal } from '../sales/SaleProductsSection';
 import DiscountField, { discountError } from '../sales/DiscountField';
+import CustomerSelect from '../common/CustomerSelect';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -161,12 +162,7 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
             {mode === 'registered' && (
               <div>
                 <label className={labelClass}>Customer</label>
-                <select required value={form.customer_id} onChange={(e) => setField('customer_id', e.target.value)} className={`${inputClass} cursor-pointer`}>
-                  <option value="">Select customer</option>
-                  {customerOptions.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name} · {c.phone}</option>
-                  ))}
-                </select>
+                <CustomerSelect required customers={customerOptions} value={form.customer_id} onChange={(v) => setField('customer_id', v)} className={inputClass} />
                 {selectedCustomer && (
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     Current balance:{' '}

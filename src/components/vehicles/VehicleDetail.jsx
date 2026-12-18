@@ -1,0 +1,226 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import { FaArrowLeft, FaEdit, FaExclamationTriangle, FaGasPump, FaPlus, FaTrash, FaTruck, FaWallet } from 'react-icons/fa';
+import CardTable from '../common/CardTable';
+import { Badge, EmptyState, Panel, StatCard, TONE, fmt, toolbarInputCls } from '../common/ui';
+import { can } from '../../utils/permissions';
+import { EXPENSE_KINDS, dayLabel, documentText, documentTone, kindInfo, monthLabel, typeLabel, vehicleAPI } from '../../features/vehicles/vehicleAPI';
+import VehicleExpenseForm from './VehicleExpenseForm';
+import VehicleForm from './VehicleForm';
+
+const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
+const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
+const outlineBtn = 'flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-bold cursor-pointer whitespace-nowrap';
+
+/** What the expense is about, in one short line */
+const details = (e) => {
+  const parts = [];
+  if (e.kind === 'fuel') {
+    parts.push(`${Number(e.litres)} litres`);
+    if (e.meter_reading !== null) parts.push(`meter ${Number(e.meter_reading).toLocaleString('en-US')} km`);
+  }
+  if (e.title) parts.push(e.title);
+  if (e.kind === 'salary' && e.salary_month) parts.push(`Salary of ${monthLabel(e.salary_month)}`);
+  if (e.kind === 'document' && e.expires_on) parts.push(`valid until ${dayLabel(e.expires_on)}`);
+  if (e.vendor) parts.push(e.vendor);
+  return parts.join(' · ') || '-';
+};
+
+/** One vehicle: what it cost, what was spent by kind, its documents and every expense */
+const VehicleDetail = ({ id, onBack }) => {
+  const [vehicle, setVehicle] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [expenseForm, setExpenseForm] = useState(null); // { expense } ('expense' null = new)
+  const [kindFilter, setKindFilter] = useState('');
+  const [monthFilter, setMonthFilter] = useState('');
+
+  const load = useCallback(() => vehicleAPI.getById(id)
+    .then((res) => setVehicle(res.data))
+    .catch(() => setFailed(true)), [id]); // message shown by interceptor
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const shown = useMemo(() => (vehicle?.expenses || []).filter((e) => (
+    (!kindFilter || e.kind === kindFilter) && (!monthFilter || e.expense_date.startsWith(monthFilter))
+  )), [vehicle, kindFilter, monthFilter]);
+  const shownTotal = shown.reduce((sum, e) => sum + Number(e.amount), 0);
+
+  const back = (
+    <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-sm font-bold text-[#9B1C1C] dark:text-red-400 hover:underline cursor-pointer">
+      <FaArrowLeft size={11} /> All vehicles
+    </button>
+  );
+  if (!vehicle) {
+    return (
+      <div className="space-y-6">
+        {back}
+        <p className="p-12 text-center text-sm text-slate-500 dark:text-slate-400">{failed ? 'Could not open this vehicle.' : 'Loading vehicle...'}</p>
+      </div>
+    );
+  }
+
+  const { fuel, documents, by_kind: byKind } = vehicle;
+  const canAdd = can('vehicles.create');
+
+  const deleteVehicle = async () => {
+    if (!window.confirm(`Delete ${vehicle.name}?`)) return;
+    try {
+      toast.success((await vehicleAPI.delete(id)).message);
+      onBack();
+    } catch {
+      // shown by interceptor
+    }
+  };
+
+  const deleteExpense = async (e) => {
+    if (!window.confirm(`Delete this ${kindInfo(e.kind).label} expense of ${fmt(e.amount)}?`)) return;
+    try {
+      toast.success((await vehicleAPI.deleteExpense(e.id)).message);
+      load();
+    } catch {
+      // shown by interceptor
+    }
+  };
+
+  return (
+    <div className="space-y-6 fade-in-up">
+      {back}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 !mt-2">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight break-words">
+            {vehicle.name} <span className="text-slate-400 font-bold">· {vehicle.plate_number}</span>
+          </h1>
+          <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">
+            {typeLabel(vehicle.type)}
+            {vehicle.driver_name ? ` · Driver ${vehicle.driver_name}${vehicle.driver_phone ? ` (${vehicle.driver_phone})` : ''}` : ''}
+            {vehicle.purchase_date ? ` · Bought ${dayLabel(vehicle.purchase_date)}` : ''}
+            {vehicle.note ? ` · ${vehicle.note}` : ''}
+            {!vehicle.status && ' · Not in use'}
+          </p>
+        </div>
+        <div className="page-actions">
+          {canAdd && (
+            <button onClick={() => setExpenseForm({ expense: null })} className="btn-primary flex items-center gap-2 text-sm cursor-pointer whitespace-nowrap">
+              <FaPlus size={12} /> Add Expense
+            </button>
+          )}
+          {can('vehicles.update') && (
+            <button onClick={() => setEditing(true)} className={`${outlineBtn} border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800`}>
+              <FaEdit size={12} /> Edit
+            </button>
+          )}
+          {can('vehicles.delete') && vehicle.expense_count === 0 && (
+            <button onClick={deleteVehicle} className={`${outlineBtn} border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40`}>
+              <FaTrash size={12} /> Delete
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <StatCard icon={FaTruck} tone="indigo" valueClass="sm:!text-xl" label="Total cost" value={fmt(vehicle.total_cost)} hint={`Price ${fmt(vehicle.purchase_price)} + spent ${fmt(vehicle.total_spent)}`} />
+        <StatCard icon={FaWallet} tone="amber" valueClass="sm:!text-xl" label="Spent this month" value={fmt(vehicle.this_month)} hint={`${vehicle.expense_count} expense${vehicle.expense_count === 1 ? '' : 's'} in all`} />
+        <StatCard icon={FaGasPump} tone="emerald" label="Average" value={fuel.average ? `${fuel.average} km/litre` : '-'}
+          hint={fuel.average ? `Fuel ${fmt(fuel.cost_per_km)} per km` : 'Needs two fuel entries with the meter'} />
+        <StatCard icon={FaExclamationTriangle} tone={vehicle.alerts > 0 ? 'rose' : 'emerald'} label="Documents" value={vehicle.alerts > 0 ? `${vehicle.alerts} to renew` : 'All fine'}
+          hint={documents.length ? `${documents.length} with an end date` : 'No end date saved'} />
+      </div>
+
+      {/* What the money was spent on */}
+      <div className="flex flex-wrap gap-2">
+        {EXPENSE_KINDS.map((k) => (
+          <button key={k.value} type="button" onClick={() => setKindFilter(kindFilter === k.value ? '' : k.value)} title="Show only this kind"
+            className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${TONE[k.tone].badge} ${kindFilter === k.value ? 'ring-2 ring-[#9B1C1C]/40' : ''}`}>
+            {k.label}: {fmt(byKind[k.value])}
+          </button>
+        ))}
+      </div>
+
+      {documents.length > 0 && (
+        <Panel title="Documents" subtitle="The newest entry of each document">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            {documents.map((d) => (
+              <div key={d.title} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold truncate">{d.title}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Until {dayLabel(d.expires_on)}</p>
+                </div>
+                <Badge tone={documentTone(d)}>{documentText(d)}</Badge>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+          <h2 className="text-sm font-black">Expenses <span className="text-slate-400 font-bold">· {fmt(shownTotal)}</span></h2>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} title="Kind" className={`${toolbarInputCls} cursor-pointer`}>
+              <option value="">All kinds</option>
+              {EXPENSE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+            </select>
+            <input type="month" value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} title="Month" className={toolbarInputCls} />
+            {(kindFilter || monthFilter) && (
+              <button type="button" onClick={() => { setKindFilter(''); setMonthFilter(''); }} className="text-xs font-bold text-rose-600 dark:text-rose-400 cursor-pointer">Clear</button>
+            )}
+          </div>
+        </div>
+        {shown.length === 0 ? (
+          <EmptyState icon={FaWallet} title={vehicle.expense_count ? 'No expense found' : 'No expense yet'}
+            text={vehicle.expense_count ? 'Try another kind or month.' : 'Press Add Expense for fuel, repair, documents or the driver salary.'} />
+        ) : (
+          <CardTable className="w-full">
+            <thead className="bg-slate-50 dark:bg-slate-800/60">
+              <tr>
+                <th className={thClass}>Date</th>
+                <th className={thClass}>Kind</th>
+                <th className={thClass}>Details</th>
+                <th className={`${thClass} text-right`}>Amount</th>
+                <th className={`${thClass} text-right`}>Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {shown.map((e) => (
+                <tr key={e.id}>
+                  <td className={`${tdClass} whitespace-nowrap`}>{dayLabel(e.expense_date)}</td>
+                  <td className={tdClass}><Badge tone={kindInfo(e.kind).tone}>{kindInfo(e.kind).label}</Badge></td>
+                  <td className={`${tdClass} !whitespace-normal`}>
+                    {details(e)}
+                    {e.note && <p className="text-xs text-slate-400">{e.note}</p>}
+                  </td>
+                  <td className={`${tdClass} text-right font-bold whitespace-nowrap`}>{fmt(e.amount)}</td>
+                  <td className={tdClass}>
+                    <div className="flex items-center justify-end gap-1.5">
+                      {can('vehicles.update') && (
+                        <button onClick={() => setExpenseForm({ expense: e })} title="Edit" aria-label="Edit expense"
+                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                          <FaEdit size={12} />
+                        </button>
+                      )}
+                      {can('vehicles.delete') && (
+                        <button onClick={() => deleteExpense(e)} title="Delete" aria-label="Delete expense"
+                          className="p-2 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
+                          <FaTrash size={12} />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </CardTable>
+        )}
+      </div>
+
+      {editing && <VehicleForm vehicle={vehicle} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
+      {expenseForm && (
+        <VehicleExpenseForm vehicle={vehicle} expense={expenseForm.expense} onClose={() => setExpenseForm(null)} onSaved={() => { setExpenseForm(null); load(); }} />
+      )}
+    </div>
+  );
+};
+
+export default VehicleDetail;

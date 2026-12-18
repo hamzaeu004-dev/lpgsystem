@@ -7,7 +7,7 @@ import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { purchaseAPI, useAutoInvoice } from '../../features/purchases/purchaseAPI';
 import { formatCurrency } from '../../utils/helpers';
-import { PAYMENT_METHODS } from '../../utils/constants';
+import { PAYMENT_METHODS, REGULATORS } from '../../utils/constants';
 import { can } from '../../utils/permissions';
 import RowField, { billRowClass } from '../common/RowField';
 import { RateTypeToggle } from '../common/FormParts';
@@ -247,8 +247,7 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
                     <RowField label="Regulator" className="col-span-3 lg:col-span-2">
                       <select value={item.regulator_number} onChange={(e) => setItem(index, 'regulator_number', e.target.value)}
                         className={`${inputClass} !mt-0 cursor-pointer`}>
-                        <option value={20}>Reg 20</option>
-                        <option value={22}>Reg 22</option>
+                        {REGULATORS.map((r) => <option key={r} value={r}>Reg {r}</option>)}
                       </select>
                     </RowField>
                     <RowField label="Qty" className="col-span-3 lg:col-span-2">
