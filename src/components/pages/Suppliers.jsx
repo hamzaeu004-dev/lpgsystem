@@ -12,7 +12,7 @@ import SupplierLedger from '../suppliers/SupplierLedger';
 import { FaPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaPowerOff } from 'react-icons/fa';
 import CardTable from '../common/CardTable';
 
-const emptyForm = { name: '', phone: '', email: '', address: '' };
+const emptyForm = { name: '', phone: '', email: '', address: '', opening_balance: '' };
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7]';
@@ -59,6 +59,7 @@ const Suppliers = () => {
       phone: supplier.phone || '',
       email: supplier.email || '',
       address: supplier.address || '',
+      opening_balance: Number(supplier.opening_balance) || '',
     });
     setIsModalOpen(true);
   };
@@ -66,15 +67,17 @@ const Suppliers = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
+    const data = { ...form, opening_balance: Number(form.opening_balance) || 0 };
     try {
       if (editingSupplier) {
-        await dispatch(updateSupplier({ id: editingSupplier.id, data: form })).unwrap();
+        await dispatch(updateSupplier({ id: editingSupplier.id, data })).unwrap();
         toast.success('Supplier updated successfully!');
       } else {
-        await dispatch(createSupplier(form)).unwrap();
+        await dispatch(createSupplier(data)).unwrap();
         toast.success(`Supplier "${form.name}" added successfully!`);
       }
       setIsModalOpen(false);
+      dispatch(fetchSuppliers()); // the balance includes the credit amount
     } catch {
       // shown by interceptor
     } finally {
@@ -310,6 +313,12 @@ const Suppliers = () => {
                   <label className={labelClass}>Address (optional)</label>
                   <input type="text" placeholder="e.g. Industrial Area, Sargodha" value={form.address}
                     onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputClass} />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Opening balance (old udhaar we owe)</label>
+                  <input type="number" min="0" step="0.01" placeholder="Rs 0" value={form.opening_balance}
+                    onChange={(e) => setForm({ ...form, opening_balance: e.target.value })} className={inputClass} />
                 </div>
 
                 <div className="pt-4 form-actions flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">

@@ -13,7 +13,7 @@ import { format } from 'date-fns';
 import { customerAPI } from '../../features/customers/customerAPI';
 import { formatCurrency } from '../../utils/helpers';
 import { paymentMessage, reminderMessage } from '../../utils/messages';
-import { PAYMENT_METHODS } from '../../utils/constants';
+import { PAYMENT_METHODS, customerTypeLabel } from '../../utils/constants';
 import CardTable from '../common/CardTable';
 
 const inputClass =
@@ -223,7 +223,7 @@ const CustomerLedger = ({ customer, startWithPayment = false, onClose, onChanged
           <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
             <div>
               <h3 className="text-xl font-bold">Ledger: {customer.name}</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{customer.phone} · {customer.type === 'commercial' ? 'Commercial' : 'Domestic'}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{customer.phone} · {customerTypeLabel(customer.type)}</p>
             </div>
             <button
               onClick={onClose}

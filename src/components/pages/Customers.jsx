@@ -12,7 +12,7 @@ import { fetchCustomers, createCustomer, updateCustomer, deleteCustomer } from '
 import { formatCurrency, cylinderList } from '../../utils/helpers';
 import CustomerLedger from '../customers/CustomerLedger';
 import { getCurrentUser } from '../../utils/authHelper';
-import { REGULATORS } from '../../utils/constants';
+import { REGULATORS, CUSTOMER_TYPES, customerTypeLabel } from '../../utils/constants';
 import {
   FaUserPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaPowerOff,
   FaHandHoldingUsd, FaSort, FaSortUp, FaSortDown, FaChevronLeft, FaChevronRight,
@@ -231,7 +231,7 @@ const Customers = () => {
 
   const typeBadge = (type) => (
     <span className={`badge-premium ${type === 'commercial' ? 'badge-warning' : 'badge-info'}`}>
-      {type === 'commercial' ? 'Commercial' : 'Domestic'}
+      {customerTypeLabel(type)}
     </span>
   );
 
@@ -268,7 +268,7 @@ const Customers = () => {
       columns: [
         xText('Name', (c) => c.name),
         xText('Phone', (c) => c.phone),
-        xText('Type', (c) => (c.type === 'commercial' ? 'Commercial' : 'Domestic')),
+        xText('Type', (c) => customerTypeLabel(c.type)),
         xText('Branch', (c) => c.branch?.name),
         xText('Address', (c) => c.address),
         xNum('Balance (owes us)', (c) => Number(c.balance || 0)),
@@ -336,8 +336,7 @@ const Customers = () => {
           )}
           <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} title="Customer type" className={selectClass}>
             <option value="">All types</option>
-            <option value="domestic">Domestic (Home)</option>
-            <option value="commercial">Commercial (Shop)</option>
+            {CUSTOMER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.long}</option>)}
           </select>
           <select value={showFilter} onChange={(e) => setShowFilter(e.target.value)} title="Show" className={selectClass}>
             <option value="">All customers</option>
@@ -576,8 +575,7 @@ const Customers = () => {
                   <div>
                     <label className={labelClass}>Type</label>
                     <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className={`${inputClass} cursor-pointer`}>
-                      <option value="domestic">Domestic (Home)</option>
-                      <option value="commercial">Commercial (Shop)</option>
+                      {CUSTOMER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.long}</option>)}
                     </select>
                   </div>
                 </div>

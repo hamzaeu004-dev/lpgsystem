@@ -206,7 +206,7 @@ const OpenCylindersPanel = ({ branchId, reloadKey, onChanged }) => {
                       ))}
                     </select>
                     {parchunSizes.length === 0 && (
-                      <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">No cylinder weight is marked for parchun. Mark the commercial weight in Assets &amp; Stock.</p>
+                      <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">No cylinder weight is marked for parchun. Mark the commercial weight in Stock.</p>
                     )}
                   </div>
                   <div>

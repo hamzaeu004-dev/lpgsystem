@@ -21,6 +21,7 @@ import CardTable from '../common/CardTable';
 import { cylinderAPI } from '../../features/cylinders/cylinderAPI';
 import TransferForm from '../stock/TransferForm';
 import TransferList from '../stock/TransferList';
+import SizeStockCards from '../stock/SizeStockCards';
 import { notifyTransferChanged, stockTransferAPI, transferLabel, transferQuantity } from '../../features/stockTransfers/stockTransferAPI';
 import { REGULATORS } from '../../utils/constants';
 
@@ -143,6 +144,11 @@ const Cylinders = () => {
   const isFiltered = Boolean(sizeFilter || regulator || condition);
 
   const activeSizes = sizes.filter((s) => s.status);
+  // Weight cards follow the weight and regulator filters; they always show both filled and empty
+  const cardStocks = stocks.filter((s) => !regulator || s.regulator_number === Number(regulator));
+  const cardSizes = sizes.filter((z) =>
+    sizeFilter ? z.id === Number(sizeFilter) : z.status || stocks.some((s) => s.cylinder_size_id === z.id)
+  );
 
   // Download the open tab (stock, transfers or cylinder sizes) as Excel
   const exportExcel = () =>
@@ -331,7 +337,7 @@ const Cylinders = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center space-x-3">
             <FaGasPump className="text-[#9B1C1C] dark:text-red-400" />
-            <span>Assets & Stock</span>
+            <span>Stock</span>
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">
             Filled and empty cylinders per branch, and what they are worth
@@ -444,7 +450,9 @@ const Cylinders = () => {
               <p className="text-sm font-bold text-slate-500 mt-1">Value: {formatCurrency(totals.emptyValue)}</p>
             </div>
           </div>
-          <p className="text-xs text-slate-400 -mt-2">Values come from each cylinder weight's Empty / Filled value (Cylinder Weights tab).</p>
+          <p className="text-xs text-slate-400 -mt-2">Empty value comes from Cylinder Weights. Filled value = empty value + gas price of the last purchase.</p>
+
+          {!loadingStock && <SizeStockCards sizes={cardSizes} stocks={cardStocks} />}
 
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
             {loadingStock ? (

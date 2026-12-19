@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FaChevronRight, FaExclamationTriangle, FaPlus, FaTruck, FaWallet } from 'react-icons/fa';
+import { FaChevronRight, FaExclamationTriangle, FaHandHoldingUsd, FaPlus, FaTruck, FaUserClock, FaWallet } from 'react-icons/fa';
 import CardTable from '../common/CardTable';
 import { Badge, EmptyState, StatCard, fmt } from '../common/ui';
 import VehicleDetail from '../vehicles/VehicleDetail';
@@ -30,8 +30,8 @@ const Vehicles = () => {
   if (openId) return <VehicleDetail key={openId} id={openId} onBack={() => setParams({})} />;
 
   const active = (vehicles || []).filter((v) => v.status);
-  const thisMonth = active.reduce((sum, v) => sum + v.this_month, 0);
-  const totalSpent = (vehicles || []).reduce((sum, v) => sum + v.total_spent, 0);
+  const total = (key) => (vehicles || []).reduce((sum, v) => sum + v[key], 0);
+  const udhaar = total('udhaar');
   const alerts = active.reduce((sum, v) => sum + v.alerts, 0);
 
   return (
@@ -40,7 +40,7 @@ const Vehicles = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Vehicles</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">
-            Price, fuel, repair, documents and driver salary of every vehicle. Separate from the shop cash and the Day Book.
+            Earnings, expenses, udhaar and ledger of every vehicle. The money is counted in the Day Book of its branch.
           </p>
         </div>
         {can('vehicles.create') && (
@@ -64,9 +64,9 @@ const Vehicles = () => {
       ) : (
         <>
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-            <StatCard icon={FaTruck} tone="indigo" label="Vehicles in use" value={active.length} hint={`${vehicles.length} in all`} />
-            <StatCard icon={FaWallet} tone="amber" valueClass="sm:!text-xl" label="Spent this month" value={fmt(thisMonth)} hint="All vehicles in use" />
-            <StatCard icon={FaWallet} tone="slate" valueClass="sm:!text-xl" label="Total spent" value={fmt(totalSpent)} hint="Without the buying prices" />
+            <StatCard icon={FaHandHoldingUsd} tone="emerald" valueClass="sm:!text-xl" label="Total earned" value={fmt(total('earned'))} hint={`${active.length} of ${vehicles.length} vehicles in use`} />
+            <StatCard icon={FaWallet} tone="amber" valueClass="sm:!text-xl" label="Total spent" value={fmt(total('total_spent'))} hint="Without the buying prices" />
+            <StatCard icon={FaUserClock} tone={udhaar > 0 ? 'rose' : 'emerald'} valueClass="sm:!text-xl" label="Udhaar to receive" value={fmt(udhaar)} hint="From all vehicles" />
             <StatCard icon={FaExclamationTriangle} tone={alerts > 0 ? 'rose' : 'emerald'} label="Documents to renew" value={alerts} hint={alerts > 0 ? 'Expired or ending in 30 days' : 'Nothing ending soon'} />
           </div>
 
@@ -76,10 +76,10 @@ const Vehicles = () => {
                 <tr>
                   <th className={thClass}>Vehicle</th>
                   <th className={thClass}>Driver</th>
-                  <th className={`${thClass} text-right`}>Price</th>
+                  <th className={`${thClass} text-right`}>Earned</th>
                   <th className={`${thClass} text-right`}>Spent</th>
-                  <th className={`${thClass} text-right`}>This month</th>
-                  <th className={`${thClass} text-right`}>Total cost</th>
+                  <th className={`${thClass} text-right`}>Profit</th>
+                  <th className={`${thClass} text-right`}>Udhaar</th>
                   <th className={thClass}>Documents</th>
                   <th className={`${thClass} text-right`}>Actions</th>
                 </tr>
@@ -93,10 +93,10 @@ const Vehicles = () => {
                       {!v.status && <Badge>Not in use</Badge>}
                     </td>
                     <td className={tdClass}>{v.driver_name || <span className="text-xs text-slate-400">-</span>}</td>
-                    <td className={`${tdClass} text-right`}>{fmt(v.purchase_price)}</td>
+                    <td className={`${tdClass} text-right`}>{fmt(v.earned)}</td>
                     <td className={`${tdClass} text-right`}>{fmt(v.total_spent)}</td>
-                    <td className={`${tdClass} text-right`}>{fmt(v.this_month)}</td>
-                    <td className={`${tdClass} text-right font-bold`}>{fmt(v.total_cost)}</td>
+                    <td className={`${tdClass} text-right`}><strong className={v.profit < 0 ? 'text-rose-600 dark:text-rose-400' : ''}>{fmt(v.profit)}</strong></td>
+                    <td className={`${tdClass} text-right`}>{v.udhaar > 0 ? <strong className="text-rose-600 dark:text-rose-400">{fmt(v.udhaar)}</strong> : fmt(0)}</td>
                     <td className={tdClass}>
                       {v.alerts > 0 ? <Badge tone="rose">{v.alerts} to renew</Badge> : v.documents.length ? <Badge tone="emerald">Fine</Badge> : <span className="text-xs text-slate-400">-</span>}
                     </td>

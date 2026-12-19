@@ -38,6 +38,7 @@ const Expense = page(() => import('./components/pages/Expense'));
 const CashEntries = page(() => import('./components/pages/CashEntries'));
 const CommitteeCollection = page(() => import('./components/pages/CommitteeCollection'));
 const Vehicles = page(() => import('./components/pages/Vehicles'));
+const Assets = page(() => import('./components/pages/Assets'));
 const Customers = page(() => import('./components/pages/Customers'));
 const Suppliers = page(() => import('./components/pages/Suppliers'));
 const Cylinders = page(() => import('./components/pages/Cylinders'));
@@ -115,6 +116,7 @@ function App() {
           <Route path="cash" element={<CashEntries />} />
           <Route path="committee-collection" element={<CommitteeCollection />} />
           <Route path="vehicles" element={<Vehicles />} />
+          <Route path="assets" element={<Assets />} />
           <Route path="suppliers" element={<Suppliers />} />
           <Route path="customers" element={<Customers />} />
           <Route path="cylinders" element={<Cylinders />} />

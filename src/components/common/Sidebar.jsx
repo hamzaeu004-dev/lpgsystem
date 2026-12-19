@@ -22,7 +22,7 @@ import {
   FaFire,
   FaTint,
   FaTruck,
-  FaTruckPickup,
+  FaTruckPickup, FaBuilding,
   FaBoxOpen,
   FaUserShield
 } from 'react-icons/fa';
@@ -55,7 +55,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
     { path: '/suppliers', label: 'Suppliers', icon: <FaTruck /> },
 
     // Stock
-    { path: '/cylinders', label: 'Assets & Stock', icon: <FaGasPump /> },
+    { path: '/cylinders', label: 'Stock', icon: <FaGasPump /> },
     { path: '/products', label: 'Products', icon: <FaBoxOpen /> },
 
     // Milk (separate from gas)
@@ -72,6 +72,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
     { path: '/shops', label: 'Branches', icon: <FaStore /> },
     { path: '/committee-collection', label: 'Committee', icon: <FaHandHoldingUsd /> },
     { path: '/vehicles', label: 'Vehicles', icon: <FaTruckPickup /> },
+    { path: '/assets', label: 'Assets', icon: <FaBuilding /> },
     { path: '/reports', label: 'Reports', icon: <FaChartPie /> },
     { path: '/users', label: 'Users & Roles', icon: <FaUserShield /> },
     { path: '/settings', label: 'Settings', icon: <FaCog /> },

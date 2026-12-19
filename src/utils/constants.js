@@ -21,4 +21,11 @@ export const EXPENSE_CATEGORIES = [
 ];
 
 // Regulator numbers: add a new one here and every form shows it (the server list is Stock::REGULATORS)
+export const CUSTOMER_TYPES = [
+  { value: 'domestic', label: 'Domestic', long: 'Domestic (Home)' },
+  { value: 'commercial', label: 'Commercial', long: 'Commercial (Shop)' },
+  { value: 'parchun', label: 'Parchun', long: 'Parchun (Loose gas)' },
+];
+export const customerTypeLabel = (type) => CUSTOMER_TYPES.find((t) => t.value === type)?.label || 'Domestic';
+
 export const REGULATORS = [20, 21, 22];

@@ -291,7 +291,7 @@ const Dashboard = () => {
         </Panel>
 
         <Panel title="Our cylinders" subtitle="Where they are right now"
-          action={<Link to="/cylinders" className="text-[11px] font-bold text-[#9B1C1C] dark:text-red-300 hover:underline whitespace-nowrap">Assets & Stock</Link>}>
+          action={<Link to="/cylinders" className="text-[11px] font-bold text-[#9B1C1C] dark:text-red-300 hover:underline whitespace-nowrap">Stock</Link>}>
           {fleetTotal === 0 ? (
             <EmptyState icon={FaBoxes} title="No cylinders yet" text="Add opening stock to see your cylinders here." />
           ) : (

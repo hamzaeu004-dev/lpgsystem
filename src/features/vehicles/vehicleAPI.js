@@ -11,6 +11,12 @@ export const vehicleAPI = {
   addExpense: (vehicleId, data) => api.post(`/vehicles/expenses/store/${vehicleId}`, data),
   updateExpense: (id, data) => api.put(`/vehicles/expenses/update/${id}`, data),
   deleteExpense: (id) => api.delete(`/vehicles/expenses/delete/${id}`),
+  // Earnings (jobs). A new one can carry the money received now.
+  addIncome: (vehicleId, data) => api.post(`/vehicles/incomes/store/${vehicleId}`, data),
+  updateIncome: (id, data) => api.put(`/vehicles/incomes/update/${id}`, data),
+  deleteIncome: (id) => api.delete(`/vehicles/incomes/delete/${id}`),
+  receive: (incomeId, data) => api.post(`/vehicles/incomes/receive/${incomeId}`, data),
+  deleteReceipt: (id) => api.delete(`/vehicles/receipts/delete/${id}`),
 };
 
 export const VEHICLE_TYPES = [

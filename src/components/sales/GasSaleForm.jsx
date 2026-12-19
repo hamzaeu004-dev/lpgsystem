@@ -13,7 +13,6 @@ import SaleProductsSection, { productRowsFromBill, productPayload, productRowsTo
 import ServiceChargesFields from './ServiceChargesFields';
 import DiscountField, { discountError } from './DiscountField';
 import { useSalePrices } from '../../features/salePrices/salePriceAPI';
-import { can } from '../../utils/permissions';
 import CustomerSelect from '../common/CustomerSelect';
 
 const inputClass =
@@ -82,7 +81,7 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
   // Products sold on this bill (pipe, regulator etc.). Optional.
   const originalProductRows = useMemo(() => productRowsFromBill(gasSale), [gasSale]);
   const [productRows, setProductRows] = useState(originalProductRows);
-  const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', type: 'domestic', address: '' });
+  const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', opening_balance: '' });
 
   const customerOptions = useMemo(
     // Only the selected branch's customers (each customer belongs to one branch)
@@ -153,7 +152,9 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
   // already includes this sale's old unpaid part, so take it out first.
   // It can be negative: e.g. this bill was already paid later from the ledger.
   const oldUnpaid = isEdit ? Number(gasSale.total_amount) - Number(gasSale.paid_amount) : 0;
-  const before = mode === 'registered' && selectedCustomer ? Number(selectedCustomer.balance || 0) - oldUnpaid : 0;
+  // A new customer starts with the old dues typed above
+  const before = mode === 'registered' && selectedCustomer ? Number(selectedCustomer.balance || 0) - oldUnpaid
+    : mode === 'new' ? Number(newCustomer.opening_balance) || 0 : 0;
   const udhaarAfter = Math.round((before + total - paid) * 100) / 100;
   // Paying more than this would make the ledger go below zero (advance is not allowed)
   const maxPaid = Math.max(0, Math.min(total, Math.round((before + total) * 100) / 100));
@@ -210,8 +211,8 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
         data.new_customer = {
           name: newCustomer.name.trim(),
           phone: newCustomer.phone.trim(),
-          type: newCustomer.type,
-          address: newCustomer.address || null,
+          type: 'parchun',
+          opening_balance: Number(newCustomer.opening_balance) || 0,
         };
       }
     }
@@ -305,7 +306,7 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
             )}
 
             {mode === 'new' && (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
                 <div>
                   <label className={labelClass}>Name</label>
                   <input type="text" required value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} className={inputClass} />
@@ -315,15 +316,9 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
                   <input type="text" required placeholder="03001234567" value={newCustomer.phone} onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })} className={inputClass} />
                 </div>
                 <div>
-                  <label className={labelClass}>Type</label>
-                  <select value={newCustomer.type} onChange={(e) => setNewCustomer({ ...newCustomer, type: e.target.value })} className={`${inputClass} cursor-pointer`}>
-                    <option value="domestic">Domestic</option>
-                    <option value="commercial">Commercial</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={labelClass}>Address</label>
-                  <input type="text" placeholder="Optional" value={newCustomer.address} onChange={(e) => setNewCustomer({ ...newCustomer, address: e.target.value })} className={inputClass} />
+                  <label className={labelClass}>Opening balance</label>
+                  <input type="number" min="0" step="0.01" placeholder="Old dues, Rs 0" value={newCustomer.opening_balance}
+                    onChange={(e) => setNewCustomer({ ...newCustomer, opening_balance: e.target.value })} className={inputClass} />
                 </div>
               </div>
             )}
@@ -365,8 +360,7 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
               <div>
                 <label className={labelClass}>Rate per kg</label>
                 <input type="number" required={gasKg > 0} min={gasKg > 0 ? '0.01' : '0'} step="0.01" placeholder="e.g. 320" value={form.rate}
-                  onChange={(e) => setField('rate', e.target.value)} className={`${inputClass} read-only:opacity-70`}
-                  readOnly={atSetPrice && !can('sale-prices.update')} title={atSetPrice ? 'This is the set price. Use Discount to take less.' : undefined} />
+                  onChange={(e) => setField('rate', e.target.value)} className={inputClass} />
                 {setPrice !== null && !atSetPrice && (
                   <button type="button" onClick={() => setField('rate', setPrice)} title="Use the set price"
                     className="mt-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 underline cursor-pointer">

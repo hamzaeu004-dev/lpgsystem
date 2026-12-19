@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { FaArrowLeft, FaEdit, FaExclamationTriangle, FaGasPump, FaPlus, FaTrash, FaTruck, FaWallet } from 'react-icons/fa';
+import { FaArrowLeft, FaChartLine, FaEdit, FaGasPump, FaHandHoldingUsd, FaPlus, FaTrash, FaTruck, FaUserClock, FaWallet } from 'react-icons/fa';
 import CardTable from '../common/CardTable';
 import { Badge, EmptyState, Panel, StatCard, TONE, fmt, toolbarInputCls } from '../common/ui';
 import { can } from '../../utils/permissions';
 import { EXPENSE_KINDS, dayLabel, documentText, documentTone, kindInfo, monthLabel, typeLabel, vehicleAPI } from '../../features/vehicles/vehicleAPI';
+import VehicleEarnings from './VehicleEarnings';
 import VehicleExpenseForm from './VehicleExpenseForm';
+import VehicleIncomeForm from './VehicleIncomeForm';
+import VehicleLedger from './VehicleLedger';
 import VehicleForm from './VehicleForm';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
@@ -26,11 +29,19 @@ const details = (e) => {
   return parts.join(' · ') || '-';
 };
 
-/** One vehicle: what it cost, what was spent by kind, its documents and every expense */
+const TABS = [
+  { id: 'ledger', label: 'Ledger' },
+  { id: 'earnings', label: 'Earnings' },
+  { id: 'expenses', label: 'Expenses' },
+];
+
+/** One vehicle: what it earned and cost, its ledger, earnings, expenses and documents */
 const VehicleDetail = ({ id, onBack }) => {
   const [vehicle, setVehicle] = useState(null);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState('ledger');
+  const [adding, setAdding] = useState(false);          // new earning
   const [expenseForm, setExpenseForm] = useState(null); // { expense } ('expense' null = new)
   const [kindFilter, setKindFilter] = useState('');
   const [monthFilter, setMonthFilter] = useState('');
@@ -102,7 +113,12 @@ const VehicleDetail = ({ id, onBack }) => {
         </div>
         <div className="page-actions">
           {canAdd && (
-            <button onClick={() => setExpenseForm({ expense: null })} className="btn-primary flex items-center gap-2 text-sm cursor-pointer whitespace-nowrap">
+            <button onClick={() => setAdding(true)} className="btn-primary flex items-center gap-2 text-sm cursor-pointer whitespace-nowrap">
+              <FaPlus size={12} /> Add Earning
+            </button>
+          )}
+          {canAdd && (
+            <button onClick={() => setExpenseForm({ expense: null })} className={`${outlineBtn} border-[#9B1C1C] text-[#9B1C1C] dark:border-red-800 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40`}>
               <FaPlus size={12} /> Add Expense
             </button>
           )}
@@ -111,7 +127,7 @@ const VehicleDetail = ({ id, onBack }) => {
               <FaEdit size={12} /> Edit
             </button>
           )}
-          {can('vehicles.delete') && vehicle.expense_count === 0 && (
+          {can('vehicles.delete') && vehicle.expense_count === 0 && vehicle.income_count === 0 && (
             <button onClick={deleteVehicle} className={`${outlineBtn} border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40`}>
               <FaTrash size={12} /> Delete
             </button>
@@ -119,19 +135,20 @@ const VehicleDetail = ({ id, onBack }) => {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard icon={FaTruck} tone="indigo" valueClass="sm:!text-xl" label="Total cost" value={fmt(vehicle.total_cost)} hint={`Price ${fmt(vehicle.purchase_price)} + spent ${fmt(vehicle.total_spent)}`} />
-        <StatCard icon={FaWallet} tone="amber" valueClass="sm:!text-xl" label="Spent this month" value={fmt(vehicle.this_month)} hint={`${vehicle.expense_count} expense${vehicle.expense_count === 1 ? '' : 's'} in all`} />
-        <StatCard icon={FaGasPump} tone="emerald" label="Average" value={fuel.average ? `${fuel.average} km/litre` : '-'}
+      <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
+        <StatCard icon={FaHandHoldingUsd} tone="emerald" valueClass="sm:!text-xl" label="Earned" value={fmt(vehicle.earned)} hint={`Received ${fmt(vehicle.received)}`} />
+        <StatCard icon={FaWallet} tone="amber" valueClass="sm:!text-xl" label="Spent" value={fmt(vehicle.total_spent)} hint={`This month ${fmt(vehicle.this_month)}`} />
+        <StatCard icon={FaChartLine} tone={vehicle.profit < 0 ? 'rose' : 'emerald'} valueClass="sm:!text-xl" label={vehicle.profit < 0 ? 'Loss' : 'Profit'} value={fmt(Math.abs(vehicle.profit))} hint="Earned minus spent" />
+        <StatCard icon={FaUserClock} tone={vehicle.udhaar > 0 ? 'rose' : 'emerald'} valueClass="sm:!text-xl" label="Udhaar to receive" value={fmt(vehicle.udhaar)} hint={`Cash balance ${fmt(vehicle.cash_balance)}`} />
+        <StatCard icon={FaTruck} tone="indigo" valueClass="sm:!text-xl" label="Total cost" value={fmt(vehicle.total_cost)} hint={`Price ${fmt(vehicle.purchase_price)} + spent`} />
+        <StatCard icon={FaGasPump} tone="slate" valueClass="sm:!text-xl" label="Average" value={fuel.average ? `${fuel.average} km/litre` : '-'}
           hint={fuel.average ? `Fuel ${fmt(fuel.cost_per_km)} per km` : 'Needs two fuel entries with the meter'} />
-        <StatCard icon={FaExclamationTriangle} tone={vehicle.alerts > 0 ? 'rose' : 'emerald'} label="Documents" value={vehicle.alerts > 0 ? `${vehicle.alerts} to renew` : 'All fine'}
-          hint={documents.length ? `${documents.length} with an end date` : 'No end date saved'} />
       </div>
 
       {/* What the money was spent on */}
       <div className="flex flex-wrap gap-2">
         {EXPENSE_KINDS.map((k) => (
-          <button key={k.value} type="button" onClick={() => setKindFilter(kindFilter === k.value ? '' : k.value)} title="Show only this kind"
+          <button key={k.value} type="button" onClick={() => { setKindFilter(kindFilter === k.value ? '' : k.value); setTab('expenses'); }} title="Show only this kind"
             className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${TONE[k.tone].badge} ${kindFilter === k.value ? 'ring-2 ring-[#9B1C1C]/40' : ''}`}>
             {k.label}: {fmt(byKind[k.value])}
           </button>
@@ -154,7 +171,22 @@ const VehicleDetail = ({ id, onBack }) => {
         </Panel>
       )}
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+      <div className="inline-flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-pressed={tab === t.id}
+            className={`px-4 py-2 text-xs font-bold rounded-lg whitespace-nowrap cursor-pointer ${
+              tab === t.id ? 'bg-[#9B1C1C] text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto !mt-3">
+        {tab === 'ledger' && <VehicleLedger vehicle={vehicle} />}
+        {tab === 'earnings' && <VehicleEarnings vehicle={vehicle} onChanged={load} />}
+        {tab === 'expenses' && (
+        <>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800">
           <h2 className="text-sm font-black">Expenses <span className="text-slate-400 font-bold">· {fmt(shownTotal)}</span></h2>
           <div className="flex flex-col sm:flex-row gap-2">
@@ -213,7 +245,11 @@ const VehicleDetail = ({ id, onBack }) => {
             </tbody>
           </CardTable>
         )}
+        </>
+        )}
       </div>
+
+      {adding && <VehicleIncomeForm vehicle={vehicle} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
 
       {editing && <VehicleForm vehicle={vehicle} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
       {expenseForm && (

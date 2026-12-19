@@ -40,6 +40,7 @@ export const PAGE_PERMISSIONS = [
   { path: '/shops', perm: 'branches.view' },
   { path: '/committee-collection', perm: 'committees.view' },
   { path: '/vehicles', perm: 'vehicles.view' },
+  { path: '/assets', perm: 'assets.view' },
   { path: '/reports', perm: 'reports.view' },
   { path: '/users', perm: ['users.view', 'roles.view'] },
   { path: '/settings', perm: null }, // everyone

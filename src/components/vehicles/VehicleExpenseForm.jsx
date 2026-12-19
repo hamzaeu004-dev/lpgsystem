@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { FaWallet } from 'react-icons/fa';
 import { Field, Modal, inputCls } from '../common/ui';
 import { FormButtons } from '../common/FormParts';
 import { EXPENSE_KINDS, vehicleAPI } from '../../features/vehicles/vehicleAPI';
+import MoneyFields from './MoneyFields';
 
 const today = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -22,8 +23,10 @@ const VehicleExpenseForm = ({ vehicle, expense = null, onClose, onSaved }) => {
     expires_on: expense?.expires_on || '',
     salary_month: expense?.salary_month || format(new Date(), 'yyyy-MM'),
     note: expense?.note || '',
+    branch_id: expense?.branch_id ? String(expense.branch_id) : '',
+    payment_method: expense?.payment_method || 'cash',
   });
-  const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const set = useCallback((key, value) => setForm((f) => ({ ...f, [key]: value })), []);
   const { kind } = form;
 
   const submit = async (e) => {
@@ -39,6 +42,8 @@ const VehicleExpenseForm = ({ vehicle, expense = null, onClose, onSaved }) => {
       expires_on: form.expires_on || null,
       salary_month: form.salary_month || null,
       note: form.note.trim() || null,
+      branch_id: form.branch_id || null,
+      payment_method: form.payment_method,
     };
     setSaving(true);
     try {
@@ -127,6 +132,9 @@ const VehicleExpenseForm = ({ vehicle, expense = null, onClose, onSaved }) => {
             <input type="text" maxLength={100} placeholder="e.g. Challan, parking, washing" value={form.title} onChange={(e) => set('title', e.target.value)} className={inputCls} />
           </Field>
         )}
+
+        {/* An old expense without a branch can stay out of the Day Book */}
+        <MoneyFields branchId={form.branch_id} method={form.payment_method} onChange={set} optional={Boolean(expense && !expense.branch_id)} />
 
         <Field label="Note (optional)">
           <input type="text" maxLength={255} value={form.note} onChange={(e) => set('note', e.target.value)} className={inputCls} />

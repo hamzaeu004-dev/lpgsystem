@@ -45,6 +45,9 @@ const ReceiptSlip = ({ bill, failed = false, id, ref, className = '' }) => {
   const sale = bill?.sale;
   const paid = Number(bill?.paid) || 0;
   const due = Number(bill?.due) || 0;
+  // A registered customer has an account: old pending + this bill = total outstanding
+  const hasAccount = Boolean(sale?.customer) && bill.balance !== null && bill.balance !== undefined;
+  const previous = hasAccount ? Math.max(0, Math.round((Number(bill.balance) - due) * 100) / 100) : 0;
 
   return (
     <div id={id} ref={ref} className={`receipt-slip bg-white text-black w-[302px] px-3 py-4 font-mono text-[11.5px] leading-snug ${className}`}>
@@ -109,15 +112,15 @@ const ReceiptSlip = ({ bill, failed = false, id, ref, className = '' }) => {
           )}
           <Line label="TOTAL" value={money(sale.total_amount)} bold big />
           <Line label={`Paid${paid > 0 && bill.method ? ` (${methodLabel(bill.method)})` : ''}`} value={money(paid)} />
-          <Line label="Balance Due" value={money(due)} bold />
-
-          {/* Customer account */}
-          {sale.customer && bill.balance !== null && bill.balance !== undefined && (
+          {hasAccount ? (
             <>
+              <Line label="Previous Balance" value={money(previous)} bold />
               <Divider />
-              <Line label="Total Outstanding" value={money(bill.balance)} bold />
+              <Line label="Total Outstanding" value={money(bill.balance)} bold big />
               {bill.pendingEmpties > 0 && <Line label="Empty Cylinders Pending" value={bill.pendingEmpties} bold />}
             </>
+          ) : (
+            <Line label="Balance Due" value={money(due)} bold />
           )}
 
           {sale.description && <div className="mt-2">Note: {sale.description}</div>}
