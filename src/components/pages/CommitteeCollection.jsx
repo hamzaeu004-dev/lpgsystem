@@ -6,7 +6,7 @@ import CommitteeDetail from '../committees/CommitteeDetail';
 import CommitteeForm from '../committees/CommitteeForm';
 import OwnerLedger from '../committees/OwnerLedger';
 import { can } from '../../utils/permissions';
-import { committeeAPI, potLabel, progressLabel } from '../../features/committees/committeeAPI';
+import { committeeAPI, nextPotLabel, progressLabel } from '../../features/committees/committeeAPI';
 
 const TABS = [
   { id: 'committees', label: 'Committees', icon: FaHandHoldingUsd },
@@ -44,7 +44,7 @@ const CommitteeCollection = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Committee</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm font-medium">
-            Daily or monthly installments and the parchi. Separate from the shop cash and the Day Book.
+            Daily or monthly qist, every member with an own amount. Separate from the shop cash and the Day Book.
           </p>
         </div>
         {tab === 'committees' && <div className="page-actions">{newButton}</div>}
@@ -67,7 +67,7 @@ const CommitteeCollection = () => {
         <p className="p-12 text-center text-sm text-slate-500 dark:text-slate-400">Loading committees...</p>
       ) : committees.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
-          <EmptyState icon={FaHandHoldingUsd} title="No committee yet" text="Add the committee and its members. The parchi decides who takes the pot." action={newButton} />
+          <EmptyState icon={FaHandHoldingUsd} title="No committee yet" text="Add the committee and its members with their qist." action={newButton} />
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -77,7 +77,7 @@ const CommitteeCollection = () => {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-lg font-black text-slate-900 dark:text-white truncate">{c.name}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{c.rounds} members · {fmt(c.installment_amount)} {c.round_days ? 'daily' : 'monthly'} each · Pot {fmt(c.pot)}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{c.members.length} members · {c.rounds} committees · {fmt(c.round_collection)} each</p>
                   </div>
                   <span className="flex items-center gap-2 shrink-0 text-slate-400">
                     <Badge tone={c.completed ? 'emerald' : c.current_installment ? 'blue' : 'slate'}>{progressLabel(c)}</Badge>
@@ -88,12 +88,12 @@ const CommitteeCollection = () => {
                   <div className="mt-4">
                     <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                       {c.round_days
-                        ? `Today ${fmt(c.received_today)} of ${fmt(c.installment_amount * c.rounds)}`
-                        : `This month ${fmt(c.collected_now)} of ${fmt(c.pot)}`}
+                        ? `Today ${fmt(c.received_today)} of ${fmt(c.per_installment)}`
+                        : `This month ${fmt(c.collected_now)} of ${fmt(c.per_installment)}`}
                       {c.due_now > 0 && <span className="text-rose-600 dark:text-rose-400"> · Due {fmt(c.due_now)}</span>}
                     </p>
-                    <Progress value={c.round_days ? c.received_today : c.collected_now} max={c.installment_amount * c.rounds} />
-                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{potLabel(c)}</p>
+                    <Progress value={c.round_days ? c.received_today : c.collected_now} max={c.per_installment} />
+                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{nextPotLabel(c)}</p>
                   </div>
                 )}
               </button>

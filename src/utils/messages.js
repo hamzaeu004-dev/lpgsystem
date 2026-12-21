@@ -59,7 +59,7 @@ export const committeePaymentMessage = ({ committee, member, paid, date }) =>
   lines(
     `Dear ${member.name},`,
     `We received ${money(paid)} for ${committee.name} (${date}).`,
-    `Total paid: ${money(member.paid)} of ${money(committee.pot)}`,
+    `Total paid: ${money(member.paid)} of ${money(member.share)}`,
     member.due_now > 0 && `Still due: ${money(member.due_now)}`,
     signature()
   );

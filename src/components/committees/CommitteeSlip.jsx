@@ -22,7 +22,7 @@ const CommitteeSlip = ({ committee, member, payment, id, ref, className = '' }) 
     {payment.note && <div className="mt-1">Note: {payment.note}</div>}
 
     <Divider />
-    <Line label={committee.round_days ? 'Daily installment' : 'Monthly installment'} value={money(committee.installment_amount)} />
+    <Line label={committee.round_days ? 'Daily installment' : 'Monthly installment'} value={money(member.installment)} />
     <Line label="Total paid till now" value={money(member.paid)} />
     <Line label="Left until the end" value={money(member.remaining)} bold />
 
