@@ -113,8 +113,8 @@ const Expense = () => {
         await expenseAPI.update(editing.id, data);
         toast.success('Expense updated.');
       } else {
-        await expenseAPI.create(data);
-        toast.success('Expense added.');
+        const res = await expenseAPI.create(data);
+        toast.success(res.offline ? res.message : 'Expense added.');
       }
       setIsModalOpen(false);
       dispatch(fetchExpenses(params));

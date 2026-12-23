@@ -1,13 +1,40 @@
 import React, { useState } from 'react';
 import {
   FaPlus, FaSearch, FaHistory, FaCheckCircle, FaPhoneAlt, FaExclamationCircle, FaPrint, FaWallet,
-  FaArrowUp, FaArrowDown, FaTrashAlt, FaFileInvoiceDollar, FaCoins,
+  FaArrowUp, FaArrowDown, FaTrashAlt, FaFileInvoiceDollar, FaCoins, FaReceipt,
 } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import CardTable from '../common/CardTable';
+import ReceiptWindow from '../common/ReceiptWindow';
+import OwnerSlip, { ENTRY_TYPES } from './OwnerSlip';
+import { ownerEntryMessage } from '../../utils/messages';
 import {
   Badge, EmptyState, Field, Modal, ModalActions, Progress, StatCard, TONE, fmt, inputCls, tdCls, thCls, toolbarInputCls,
 } from '../common/ui';
+
+/**
+ * Every row of one party, oldest first, with the totals as they were after that row:
+ * the first row (money taken or given), later "more" rows, and the money paid or received back.
+ */
+const ledgerOf = (party, history) => {
+  const mine = history.filter((h) => h.partyId === party.id).slice().reverse();
+  const more = mine.filter((h) => ENTRY_TYPES[h.txnType]?.adds).reduce((sum, h) => sum + h.amount, 0);
+  const first = {
+    id: `OLB-${String(party.id).slice(-6)}`,
+    txnType: party.type === 'Borrowed' ? 'Borrow' : 'Lend',
+    amount: party.initialAmount - more,
+    date: party.date,
+    paymentMode: '',
+    notes: party.notes,
+  };
+  let total = 0;
+  let settled = 0;
+  return [first, ...mine].map((row) => {
+    if (ENTRY_TYPES[row.txnType].adds) total += row.amount;
+    else settled += row.amount;
+    return { ...row, total, settled, balance: Math.max(0, total - settled) };
+  });
+};
 
 /** Money the owner borrowed or lent personally. Still saved in this browser only, not on the server. */
 const OwnerLedger = () => {
@@ -18,6 +45,8 @@ const OwnerLedger = () => {
   const [isOwnerTxnModalOpen, setIsOwnerTxnModalOpen] = useState(false);
   const [selectedOwnerParty, setSelectedOwnerParty] = useState(null);
   const [selectedPartyHistory, setSelectedPartyHistory] = useState(null);
+  const [txnKind, setTxnKind] = useState('settle'); // 'settle' = pay / receive back, 'more' = take / give more
+  const [receipt, setReceipt] = useState(null);      // { party, entry } its receipt is open
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -102,6 +131,7 @@ const OwnerLedger = () => {
 
     updateOwnerPartiesState([newParty, ...ownerParties]);
     toast.success(`Personal record added for ${newParty.name}`);
+    setReceipt({ party: newParty, entry: ledgerOf(newParty, [])[0] });
     setIsOwnerModalOpen(false);
     setOwnerPartyForm({
       name: '',
@@ -121,11 +151,25 @@ const OwnerLedger = () => {
     }
 
     const amountNum = parseFloat(ownerTxnForm.amount);
-    const updatedReturned = selectedOwnerParty.totalReturned + amountNum;
-    const isCleared = updatedReturned >= selectedOwnerParty.initialAmount;
+    const borrowed = selectedOwnerParty.type === 'Borrowed';
+    const more = txnKind === 'more';
+    const left = Math.max(0, selectedOwnerParty.initialAmount - selectedOwnerParty.totalReturned);
 
-    // Determine Txn Type Label
-    const txnType = selectedOwnerParty.type === 'Borrowed' ? 'Pay_Back' : 'Receive_Back';
+    if (!more && amountNum > left) {
+      toast.error(`Only ${fmt(left)} is left. Use "${borrowed ? 'Take More' : 'Give More'}" for new money.`);
+      return;
+    }
+
+    // New money can be taken or given while the old amount is still pending: it is added to the same ledger
+    let txnType = borrowed ? 'Pay_Back' : 'Receive_Back';
+    if (more) txnType = borrowed ? 'Borrow_More' : 'Lend_More';
+
+    const defaultNote = {
+      Pay_Back: 'Loan Repayment Sent',
+      Receive_Back: 'Loan Repayment Received',
+      Borrow_More: 'More money taken',
+      Lend_More: 'More money given',
+    }[txnType];
 
     const newTxn = {
       id: `OLD-${1000 + ownerHistory.length + 1}`,
@@ -135,34 +179,40 @@ const OwnerLedger = () => {
       amount: amountNum,
       date: ownerTxnForm.date || todayStr,
       paymentMode: ownerTxnForm.paymentMode,
-      notes: ownerTxnForm.notes || (txnType === 'Pay_Back' ? 'Loan Repayment Sent' : 'Loan Repayment Received')
+      notes: ownerTxnForm.notes || defaultNote
     };
 
-    updateOwnerHistoryState([newTxn, ...ownerHistory]);
+    const total = selectedOwnerParty.initialAmount + (more ? amountNum : 0);
+    const returned = selectedOwnerParty.totalReturned + (more ? 0 : amountNum);
+    const updatedParty = { ...selectedOwnerParty, initialAmount: total, totalReturned: returned, status: returned >= total ? 'Cleared' : 'Active' };
+    const newHistory = [newTxn, ...ownerHistory];
 
-    // Update Party Status and totalReturned
-    updateOwnerPartiesState(
-      ownerParties.map((p) => {
-        if (p.id === selectedOwnerParty.id) {
-          return {
-            ...p,
-            totalReturned: updatedReturned,
-            status: isCleared ? 'Cleared' : 'Active'
-          };
-        }
-        return p;
-      })
-    );
+    updateOwnerHistoryState(newHistory);
+    updateOwnerPartiesState(ownerParties.map((p) => (p.id === updatedParty.id ? updatedParty : p)));
 
     toast.success(
-      txnType === 'Pay_Back'
-        ? `Paid back Rs. ${amountNum.toLocaleString()} to ${selectedOwnerParty.name}`
-        : `Received back Rs. ${amountNum.toLocaleString()} from ${selectedOwnerParty.name}`
+      {
+        Pay_Back: `Paid back Rs. ${amountNum.toLocaleString()} to ${updatedParty.name}`,
+        Receive_Back: `Received back Rs. ${amountNum.toLocaleString()} from ${updatedParty.name}`,
+        Borrow_More: `Took Rs. ${amountNum.toLocaleString()} more from ${updatedParty.name}`,
+        Lend_More: `Gave Rs. ${amountNum.toLocaleString()} more to ${updatedParty.name}`,
+      }[txnType]
     );
 
+    // The receipt opens at once
+    setReceipt({ party: updatedParty, entry: ledgerOf(updatedParty, newHistory).at(-1) });
     setIsOwnerTxnModalOpen(false);
     setSelectedOwnerParty(null);
     setOwnerTxnForm({ amount: '', date: todayStr, paymentMode: 'Cash', notes: '' });
+  };
+
+  // A number typed while sending a receipt is kept for the next time
+  const saveOwnerPhone = (partyId, phone) => {
+    const typed = phone.trim();
+    const party = ownerParties.find((p) => p.id === partyId);
+    if (!typed || !party || party.phone === typed) return;
+    updateOwnerPartiesState(ownerParties.map((p) => (p.id === partyId ? { ...p, phone: typed } : p)));
+    setReceipt((r) => (r ? { ...r, party: { ...r.party, phone: typed } } : r));
   };
 
   const handleDeleteOwnerParty = (partyId) => {
@@ -210,9 +260,7 @@ const OwnerLedger = () => {
     setSelectedOwnerParty(null);
   };
 
-  const selectedPartyTxns = selectedPartyHistory
-    ? ownerHistory.filter((h) => h.partyId === selectedPartyHistory.id)
-    : [];
+  const selectedPartyTxns = selectedPartyHistory ? ledgerOf(selectedPartyHistory, ownerHistory) : [];
 
   return (
     <div className="space-y-5">
@@ -331,6 +379,7 @@ const OwnerLedger = () => {
                             {!cleared && (
                               <button
                                 onClick={() => {
+                                  setTxnKind('settle');
                                   setSelectedOwnerParty(p);
                                   setOwnerTxnForm({ amount: remaining.toString(), date: todayStr, paymentMode: 'Cash', notes: '' });
                                   setIsOwnerTxnModalOpen(true);
@@ -340,6 +389,18 @@ const OwnerLedger = () => {
                                 {isBorrowed ? 'Pay Back' : 'Receive'}
                               </button>
                             )}
+                            <button
+                              onClick={() => {
+                                setTxnKind('more');
+                                setSelectedOwnerParty(p);
+                                setOwnerTxnForm({ amount: '', date: todayStr, paymentMode: 'Cash', notes: '' });
+                                setIsOwnerTxnModalOpen(true);
+                              }}
+                              title={isBorrowed ? 'Take new money from this person, the old amount can stay pending' : 'Give new money to this person, the old amount can stay pending'}
+                              className="px-3 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 font-bold border border-amber-200 dark:border-amber-800 text-xs cursor-pointer"
+                            >
+                              {isBorrowed ? 'Take More' : 'Give More'}
+                            </button>
                             <button
                               onClick={() => setSelectedPartyHistory(p)}
                               className="p-2 rounded-lg text-slate-500 border border-slate-200 dark:border-slate-700 cursor-pointer"
@@ -454,7 +515,9 @@ const OwnerLedger = () => {
       {/* Pay back / receive back */}
       {isOwnerTxnModalOpen && selectedOwnerParty && (
         <Modal
-          title={selectedOwnerParty.type === 'Borrowed' ? 'Pay Back Loan' : 'Receive Loan Return'}
+          title={txnKind === 'more'
+            ? (selectedOwnerParty.type === 'Borrowed' ? 'Take More Money' : 'Give More Money')
+            : (selectedOwnerParty.type === 'Borrowed' ? 'Pay Back Loan' : 'Receive Loan Return')}
           subtitle={selectedOwnerParty.name}
           icon={FaCoins}
           onClose={closeOwnerTxnModal}
@@ -473,7 +536,15 @@ const OwnerLedger = () => {
               ))}
             </div>
 
-            <Field label={selectedOwnerParty.type === 'Borrowed' ? 'Amount paying back (Rs.)' : 'Amount receiving back (Rs.)'} required>
+            {txnKind === 'more' && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                The new money is added to this person's ledger. The old balance stays as it is.
+              </p>
+            )}
+
+            <Field label={txnKind === 'more'
+              ? (selectedOwnerParty.type === 'Borrowed' ? 'Amount taking now (Rs.)' : 'Amount giving now (Rs.)')
+              : (selectedOwnerParty.type === 'Borrowed' ? 'Amount paying back (Rs.)' : 'Amount receiving back (Rs.)')} required>
               <input
                 type="number"
                 min="1"
@@ -509,7 +580,7 @@ const OwnerLedger = () => {
               />
             </Field>
 
-            <ModalActions onCancel={closeOwnerTxnModal} submitLabel="Confirm Entry" />
+            <ModalActions onCancel={closeOwnerTxnModal} submitLabel="Save and Get Receipt" />
           </form>
         </Modal>
       )}
@@ -539,16 +610,18 @@ const OwnerLedger = () => {
 
           <div className="max-h-72 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700">
             {selectedPartyTxns.length === 0 ? (
-              <p className="p-8 text-center text-slate-400 text-xs">No repayment transactions recorded yet.</p>
+              <p className="p-8 text-center text-slate-400 text-xs">No entries yet.</p>
             ) : (
               <CardTable className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
                 <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[10px] uppercase tracking-wider font-bold text-slate-500">
                   <tr>
                     <th className="px-3 py-2.5">Date</th>
-                    <th className="px-3 py-2.5">Type</th>
+                    <th className="px-3 py-2.5">Entry</th>
                     <th className="px-3 py-2.5">Mode</th>
                     <th className="px-3 py-2.5 text-right">Amount</th>
+                    <th className="px-3 py-2.5 text-right">Balance</th>
                     <th className="px-3 py-2.5">Notes</th>
+                    <th className="px-3 py-2.5" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -556,11 +629,18 @@ const OwnerLedger = () => {
                     <tr key={h.id}>
                       <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">{h.date}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
-                        {h.txnType === 'Pay_Back' ? <Badge tone="amber">Paid back</Badge> : <Badge tone="blue">Received</Badge>}
+                        <Badge tone={ENTRY_TYPES[h.txnType].adds ? 'amber' : 'emerald'}>{ENTRY_TYPES[h.txnType].label}</Badge>
                       </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">{h.paymentMode}</td>
-                      <td className="px-3 py-2.5 text-right font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap tabular-nums">{fmt(h.amount)}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">{h.paymentMode || '-'}</td>
+                      <td className={`px-3 py-2.5 text-right font-black whitespace-nowrap tabular-nums ${ENTRY_TYPES[h.txnType].adds ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{fmt(h.amount)}</td>
+                      <td className="px-3 py-2.5 text-right font-black whitespace-nowrap tabular-nums">{fmt(h.balance)}</td>
                       <td className="px-3 py-2.5 text-slate-500">{h.notes}</td>
+                      <td className="px-3 py-2.5">
+                        <button type="button" onClick={() => setReceipt({ party: selectedPartyHistory, entry: h })} title="See, print or send the receipt" aria-label="Receipt"
+                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                          <FaReceipt size={11} />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -583,6 +663,21 @@ const OwnerLedger = () => {
             </button>
           </div>
         </Modal>
+      )}
+
+      {receipt && (
+        <ReceiptWindow
+          slip={{ name: `Owner-${receipt.entry.id}`, render: (props) => <OwnerSlip party={receipt.party} entry={receipt.entry} {...props} /> }}
+          customer={{ name: receipt.party.name, phone: receipt.party.phone }}
+          askNumber
+          onNumber={(phone) => saveOwnerPhone(receipt.party.id, phone)}
+          text={ownerEntryMessage({
+            party: receipt.party,
+            text: `${ENTRY_TYPES[receipt.entry.txnType].label}:`,
+            entry: receipt.entry,
+          })}
+          onClose={() => setReceipt(null)}
+        />
       )}
     </div>
   );

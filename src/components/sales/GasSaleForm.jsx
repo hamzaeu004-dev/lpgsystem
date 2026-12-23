@@ -225,6 +225,11 @@ const GasSaleForm = ({ gasSale, onClose, onSaved }) => {
         toast.success('Parchun sale updated.');
       } else {
         const res = await gasSaleAPI.create(data);
+        if (res.offline) {
+          toast.success(res.message);
+          onSaved(null);
+          return;
+        }
         toast.success(`Parchun sale ${res.data.gas_sale.invoice_number} saved.`);
         if (!isWalkIn) newSaleId = res.data.gas_sale.id; // a registered customer can get the bill as a message
       }

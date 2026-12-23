@@ -64,7 +64,7 @@ const customerSlice = createSlice({
       })
       .addCase(createCustomer.fulfilled, (state, action) => {
         // A new customer owes nothing yet
-        state.customers.unshift({ ...action.payload, balance: 0 });
+        if (action.payload) state.customers.unshift({ ...action.payload, balance: 0 }); // null = saved offline
       })
       .addCase(updateCustomer.fulfilled, (state, action) => {
         const index = state.customers.findIndex((c) => c.id === action.payload.id);

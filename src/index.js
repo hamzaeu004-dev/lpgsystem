@@ -19,3 +19,10 @@ root.render(
     </Provider>
   </React.StrictMode>
 );
+
+// Lets the app open without internet (only in the built app, not while developing)
+if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${process.env.PUBLIC_URL}/service-worker.js`).catch(() => {});
+  });
+}

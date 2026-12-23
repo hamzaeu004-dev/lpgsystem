@@ -143,6 +143,10 @@ const CustomerLedger = ({ customer, startWithPayment = false, onClose, onChanged
         amount: Number(paymentForm.amount),
       });
       setPaymentForm((f) => ({ ...f, amount: '', reference_no: '' }));
+      if (res.offline) {
+        toast.success(res.message);
+        return;
+      }
       afterSave('Payment received.');
       setMessage({
         title: 'Payment saved: tell the customer',

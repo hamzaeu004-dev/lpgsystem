@@ -64,6 +64,40 @@ export const committeePaymentMessage = ({ committee, member, paid, date }) =>
     signature()
   );
 
+/** Purchase from a supplier. purchase: as in the purchase list; showPrice: false hides the amounts */
+export const purchaseMessage = ({ purchase, showPrice }) => {
+  const priced = showPrice && purchase.status !== 'pending_price';
+  return lines(
+    `Dear ${purchase.supplier?.name || 'Sir'},`,
+    `Purchase invoice ${purchase.invoice_number} (${purchase.purchase_date}).`,
+    `Total gas: ${Number(purchase.total_kg).toFixed(2)} kg`,
+    priced && `Bill: ${money(purchase.total_amount)}`,
+    priced && `Paid: ${money(purchase.paid_amount)}`,
+    priced && Number(purchase.due_amount) > 0 && `Balance due: ${money(purchase.due_amount)}`,
+    signature(purchase.branch?.name)
+  );
+};
+
+/** One owner ledger entry. text: what happened, party: { name, type }, entry: { amount, date, balance } */
+export const ownerEntryMessage = ({ party, text, entry }) =>
+  lines(
+    `Dear ${party.name},`,
+    `${text} ${money(entry.amount)} (${entry.date}).`,
+    entry.balance > 0
+      ? `${party.type === 'Borrowed' ? 'Still to pay' : 'Still to receive'}: ${money(entry.balance)}`
+      : 'Account is clear.',
+    signature()
+  );
+
+/** Committee money given to a member */
+export const committeePayoutMessage = ({ committee, member, given, date }) =>
+  lines(
+    `Dear ${member.name},`,
+    `${money(given)} of ${committee.name} has been given to you (${date}).`,
+    `Total given: ${money(member.given)}, left: ${money(member.to_give)}`,
+    signature()
+  );
+
 /** One message for everything the member is short, not one per installment */
 export const committeeReminderMessage = ({ committee, member }) => {
   const count = member.shorts.length;

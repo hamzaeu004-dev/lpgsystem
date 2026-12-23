@@ -7,8 +7,9 @@ import SendMessageModal from './SendMessageModal';
  * Shows a paper slip with Close, Send and Print.
  * Only the slip is printed (see "THERMAL POS PRINTER" in styles/global.css).
  * slip: { name, render(props) }, see SendMessageModal. customer: { name, phone }, empty = no Send button.
+ * askNumber / onNumber: see SendMessageModal (a number can be typed when the customer has none).
  */
-const ReceiptWindow = ({ slip, ready = true, customer, text, onClose }) => {
+const ReceiptWindow = ({ slip, ready = true, customer, text, askNumber, onNumber, onClose }) => {
   const [messaging, setMessaging] = useState(false); // message window open
 
   return createPortal(
@@ -33,7 +34,7 @@ const ReceiptWindow = ({ slip, ready = true, customer, text, onClose }) => {
         </div>
       </div>
       {messaging && (
-        <SendMessageModal title="Send Receipt" customer={customer} text={text} slip={slip} zClass="z-[10001]" onClose={() => setMessaging(false)} />
+        <SendMessageModal title="Send Receipt" customer={customer} text={text} slip={slip} zClass="z-[10001]" askNumber={askNumber} onNumber={onNumber} onClose={() => setMessaging(false)} />
       )}
     </div>,
     document.body

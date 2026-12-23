@@ -188,8 +188,9 @@ const Customers = () => {
         await dispatch(updateCustomer({ id: editingCustomer.id, data })).unwrap();
         toast.success('Customer updated successfully!');
       } else {
-        await dispatch(createCustomer(data)).unwrap();
-        toast.success(`Customer "${form.name}" added successfully!`);
+        // null = saved offline, it shows in the list after it is sent
+        const saved = await dispatch(createCustomer(data)).unwrap();
+        toast.success(saved ? `Customer "${form.name}" added successfully!` : `Customer "${form.name}" saved on this device. It will be sent when the internet is back.`);
       }
       setIsModalOpen(false);
       // Reload so "Our cylinders" (issued + pending) is recalculated by the backend

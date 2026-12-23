@@ -137,15 +137,16 @@ const CylinderPurchaseForm = ({ purchase, onClose, onSaved }) => {
     }
 
     setSaving(true);
+    let created = null; // a new purchase: its slip opens after saving
     try {
       if (isEdit) {
         await purchaseAPI.updateCylinder(purchase.id, data);
         toast.success(showPrice ? 'Purchase updated. Stock and supplier ledger adjusted.' : 'Purchase updated. Stock adjusted.');
       } else {
-        await purchaseAPI.createCylinder(data);
+        created = (await purchaseAPI.createCylinder(data)).data;
         toast.success(showPrice ? 'New cylinders added to stock.' : 'Cylinders added to stock. The admin will set the price.');
       }
-      onSaved();
+      onSaved(created);
     } catch {
       // e.g. "invoice already taken" — shown by interceptor
     } finally {

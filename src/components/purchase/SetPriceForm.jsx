@@ -8,6 +8,7 @@ import { formatCurrency } from '../../utils/helpers';
 import { PAYMENT_METHODS } from '../../utils/constants';
 import CardTable from '../common/CardTable';
 import { RateTypeToggle } from '../common/FormParts';
+import { rateForWeight } from './cylinderRate';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -34,6 +35,16 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
 
   const setPrice = (index, key, value) =>
     setPrices((list) => list.map((p, i) => (i === index ? { ...p, [key]: value } : p)));
+
+  // Per cylinder: the 11.8 kg rate typed at the top fills every row by its weight (a row can still be changed)
+  const [cylinderRate, setCylinderRate] = useState('');
+  const applyCylinderRate = (value) => {
+    setCylinderRate(value);
+    setPrices((list) => list.map((p, i) => {
+      const item = purchase.items[i];
+      return { ...p, rate_per_cylinder: rateForWeight(value, Number(item.total_kg) / Number(item.quantity)) };
+    }));
+  };
 
   // Live preview of the bill (the backend does the final calculation)
   const rowTotal = (item, index) => {
@@ -108,7 +119,11 @@ const SetPriceForm = ({ type, purchase, onClose, onSaved }) => {
                   <RateTypeToggle value={rateType} onChange={setRateType} />
                 </div>
                 {perCylinder ? (
-                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Enter the rate of one cylinder in each row below.</p>
+                  <>
+                    <input type="number" min="0.01" step="0.01" placeholder="Rate of 11.8 kg cylinder, e.g. 3500" autoFocus value={cylinderRate}
+                      onChange={(e) => applyCylinderRate(e.target.value)} className={inputClass} />
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Other weights are worked out by kg. You can change any row.</p>
+                  </>
                 ) : (
                   <input type="number" required min="0.01" step="0.01" placeholder="Rate per kg, e.g. 300" autoFocus value={rate}
                     onChange={(e) => setRate(e.target.value)} className={inputClass} />

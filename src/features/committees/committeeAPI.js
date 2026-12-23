@@ -7,7 +7,8 @@ export const committeeAPI = {
   getById: (id) => api.get(`/committees/show/${id}`),
   create: (data) => api.post('/committees/store', data),
   update: (id, data) => api.put(`/committees/update/${id}`, data),
-  delete: (id) => api.delete(`/committees/delete/${id}`),
+  // confirmName is needed when the committee already has payments
+  delete: (id, confirmName) => api.delete(`/committees/delete/${id}`, { data: { confirm_name: confirmName } }),
   // Tick sheet: { date, members: { [memberId]: { due, paid } } }
   getSheet: (id, date) => api.get(`/committees/sheet/${id}`, { params: date ? { date } : {} }),
   // data: { date, payment_method, member_ids }

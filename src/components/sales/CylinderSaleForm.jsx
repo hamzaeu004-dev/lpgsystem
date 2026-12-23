@@ -306,8 +306,8 @@ const CylinderSaleForm = ({ sale, onClose, onSaved }) => {
         toast.success('Sale updated. Stock and customer ledger adjusted.');
       } else {
         const res = await cylinderSaleAPI.create(data);
-        toast.success(`Sale ${res.data.sale.invoice_number} saved.`);
-        newSaleId = res.data.sale.id;
+        toast.success(res.offline ? res.message : `Sale ${res.data.sale.invoice_number} saved.`);
+        newSaleId = res.offline ? null : res.data.sale.id;
       }
       onSaved(newSaleId);
     } catch {

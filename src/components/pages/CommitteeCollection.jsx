@@ -5,7 +5,7 @@ import { Badge, EmptyState, Progress, fmt } from '../common/ui';
 import CommitteeDetail from '../committees/CommitteeDetail';
 import CommitteeForm from '../committees/CommitteeForm';
 import OwnerLedger from '../committees/OwnerLedger';
-import { can } from '../../utils/permissions';
+import { can, isOwner } from '../../utils/permissions';
 import { committeeAPI, nextPotLabel, progressLabel } from '../../features/committees/committeeAPI';
 
 const TABS = [
@@ -17,7 +17,8 @@ const TABS = [
 const CommitteeCollection = () => {
   const [params, setParams] = useSearchParams();
   const openId = params.get('id');
-  const tab = params.get('tab') === 'ledger' ? 'ledger' : 'committees';
+  // The owner's personal ledger is for the owner only
+  const tab = params.get('tab') === 'ledger' && isOwner() ? 'ledger' : 'committees';
   const [committees, setCommittees] = useState(null);
   const [adding, setAdding] = useState(false);
 
@@ -50,6 +51,7 @@ const CommitteeCollection = () => {
         {tab === 'committees' && <div className="page-actions">{newButton}</div>}
       </div>
 
+      {isOwner() && (
       <div className="inline-flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button key={id} onClick={() => setParams(id === 'ledger' ? { tab: id } : {})} aria-pressed={tab === id}
@@ -60,6 +62,7 @@ const CommitteeCollection = () => {
           </button>
         ))}
       </div>
+      )}
 
       {tab === 'ledger' ? (
         <OwnerLedger />

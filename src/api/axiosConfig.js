@@ -1,5 +1,7 @@
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import { addToQueue, newRequestId, offlineLabel } from '../offline/queue';
+import { loadRead, saveRead } from '../offline/readCache';
 
 const api = axios.create({
   baseURL: process.env.REACT_APP_API_URL || '/api',
@@ -16,6 +18,11 @@ api.interceptors.request.use(
     const token = localStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    // Entries that can wait offline: one id per entry, so the server saves it only once
+    if (offlineLabel(config)) {
+      if (!config.headers['X-Request-Id']) config.headers['X-Request-Id'] = newRequestId();
+      if (!config.fromQueue) config.timeout = 15000; // slow internet: keep the entry and send it later
     }
     return config;
   },
@@ -62,9 +69,25 @@ let redirectingToLogin = false;
 // Response Interceptor
 api.interceptors.response.use(
   (response) => {
+    if (response.config.method === 'get') saveRead(response.config, response.data);
     return response.data;
   },
-  (error) => {
+  async (error) => {
+    const config = error.config || {};
+    if (config.fromQueue) return Promise.reject(error); // handled by offline/sync.js
+
+    const noServer = !error.response || [502, 503, 504].includes(error.response.status);
+    if (noServer && config.method === 'get') {
+      const saved = await loadRead(config);
+      if (saved) return saved;
+    }
+    const label = offlineLabel(config);
+    if (noServer && label) {
+      const message = `${label} saved on this device. It will be sent when the internet is back.`;
+      addToQueue({ id: config.headers['X-Request-Id'], url: config.url, body: config.data, label });
+      // Forms see "offline: true" and do not expect data from the server
+      return { status: true, offline: true, message, data: null };
+    }
     const isLoginRequest = error.config?.url === '/login';
 
     // Token missing or expired: forget it and go to the login page (once, even if many requests fail)

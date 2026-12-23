@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { FaArrowLeft, FaCalendarCheck, FaCoins, FaEdit, FaExclamationCircle, FaTrash, FaUserClock, FaWhatsapp } from 'react-icons/fa';
+import { FaArrowLeft, FaCalendarCheck, FaCoins, FaEdit, FaExclamationCircle, FaTrash, FaUserClock, FaWhatsapp, FaSearch, FaReceipt } from 'react-icons/fa';
 import CardTable from '../common/CardTable';
 import ReceiptWindow from '../common/ReceiptWindow';
 import SendMessageModal from '../common/SendMessageModal';
-import { Badge, StatCard, fmt } from '../common/ui';
+import { Badge, StatCard, fmt, toolbarInputCls } from '../common/ui';
 import { can } from '../../utils/permissions';
-import { committeePaymentMessage, committeeReminderMessage } from '../../utils/messages';
+import { committeePaymentMessage, committeePayoutMessage, committeeReminderMessage } from '../../utils/messages';
 import { committeeAPI, nextPotLabel, progressLabel, shortDates } from '../../features/committees/committeeAPI';
 import CommitteeForm from './CommitteeForm';
 import CommitteeMoneyForm from './CommitteeMoneyForm';
@@ -35,10 +35,14 @@ const CommitteeDetail = ({ id, onBack }) => {
   const [accountId, setAccountId] = useState(null);
   const [payment, setPayment] = useState(null);   // its receipt is open
   const [reminder, setReminder] = useState(null); // member
+  const [search, setSearch] = useState('');
   const ticks = useTickSheet(id, committee);
 
   const load = useCallback(() => committeeAPI.getById(id)
-    .then((res) => setCommittee(res.data))
+    .then((res) => {
+      setCommittee(res.data);
+      return res.data;
+    })
     .catch(() => setFailed(true)), [id]); // message shown by interceptor
   useEffect(() => {
     load();
@@ -62,20 +66,57 @@ const CommitteeDetail = ({ id, onBack }) => {
   const daily = Boolean(committee.round_days);
   const member = (memberId) => members.find((m) => m.id === memberId);
   const account = member(accountId);
+  // Every typed word must be found in the name or phone
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = members.filter((m) => words.every((w) => `${m.name} ${m.phone || ''}`.toLowerCase().includes(w)));
   const paidCount = committee.current_installment ? members.filter((m) => m.due_now <= 0).length : 0;
   const canPay = can('committees.create');
 
+  // Newest qist of a member (or the newest committee money given to them)
+  const latest = (data, memberId, kind) => {
+    const list = kind === 'payOut'
+      ? data.members.find((m) => m.id === memberId)?.payouts || []
+      : data.payments.filter((p) => p.committee_member_id === memberId);
+    return list.reduce((a, b) => (!a || b.id > a.id ? b : a), null);
+  };
+
+  // After Collect / Give Committee the receipt opens at once
+  const saved = async ({ kind, member: m }) => {
+    setMoney(null);
+    const data = await load();
+    const entry = data && latest(data, m.id, kind);
+    if (entry) setPayment(entry);
+  };
+
   const deleteCommittee = async () => {
-    if (!window.confirm(`Delete ${committee.name} and its member list?`)) return;
+    let typed;
+    if (committee.started) {
+      // Money is in it: the name has to be typed, so it cannot go by a wrong click
+      typed = window.prompt(`Delete ${committee.name}?\nAll members, qist payments (${fmt(committee.total_collected)}) and committee given (${fmt(committee.total_paid_out)}) are removed for ever.\n\nType the committee name to delete:`);
+      if (typed === null) return;
+      if (typed.trim() !== committee.name.trim()) {
+        toast.error('The name does not match. Nothing was deleted.');
+        return;
+      }
+    } else if (!window.confirm(`Delete ${committee.name} and its member list?`)) return;
     try {
-      toast.success((await committeeAPI.delete(id)).message);
+      toast.success((await committeeAPI.delete(id, typed)).message);
       onBack();
     } catch {
       // shown by interceptor
     }
   };
 
+  // p is a qist payment, or committee money given (it has paid_on)
   const receipt = (p) => {
+    if (p.paid_on) {
+      const taker = member(p.committee_member_id);
+      return {
+        slip: { name: `Committee-given-${p.id}`, render: (props) => <CommitteeSlip committee={committee} member={taker} payout={p} {...props} /> },
+        customer: taker,
+        text: committeePayoutMessage({ committee, member: taker, given: p.amount, date: p.paid_on }),
+      };
+    }
     const payer = member(p.committee_member_id);
     return {
       slip: { name: `Committee-${p.id}`, render: (props) => <CommitteeSlip committee={committee} member={payer} payment={p} {...props} /> },
@@ -100,7 +141,7 @@ const CommitteeDetail = ({ id, onBack }) => {
               <FaEdit size={12} /> Edit
             </button>
           )}
-          {can('committees.delete') && !committee.started && (
+          {can('committees.delete') && (
             <button onClick={deleteCommittee} className={`${outlineBtn} border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40`}>
               <FaTrash size={12} /> Delete
             </button>
@@ -122,6 +163,12 @@ const CommitteeDetail = ({ id, onBack }) => {
 
       {canPay && <TickBar ticks={ticks} onSaved={load} />}
 
+      <div className="relative max-w-sm">
+        <FaSearch className="absolute left-3.5 top-3 text-slate-400 dark:text-slate-500" size={14} />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search member by name or phone..."
+          aria-label="Search member" className={`${toolbarInputCls} !w-full !pl-10`} />
+      </div>
+
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
         <CardTable className="w-full">
           <thead className="bg-slate-50 dark:bg-slate-800/60">
@@ -136,7 +183,12 @@ const CommitteeDetail = ({ id, onBack }) => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {members.map((m) => {
+            {shown.length === 0 && (
+              <tr>
+                <td colSpan={canPay ? 7 : 6} className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">No member found.</td>
+              </tr>
+            )}
+            {shown.map((m) => {
               const risky = m.given > 0 && m.due_now > 0; // got committee money but stopped paying
               return (
                 <tr key={m.id}>
@@ -164,13 +216,20 @@ const CommitteeDetail = ({ id, onBack }) => {
                   </td>
                   <td className={tdClass}>
                     <div className="flex items-center justify-end gap-1.5">
+                      {m.paid > 0 && (
+                        <button onClick={() => setPayment(latest(committee, m.id, 'collect'))} title="Last qist receipt" aria-label="Last qist receipt"
+                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                          <FaReceipt size={13} />
+                        </button>
+                      )}
                       {m.due_now > 0 && m.phone && (
                         <button onClick={() => setReminder(m)} title="Send the total pending amount" aria-label="Send the total pending amount"
                           className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer">
                           <FaWhatsapp size={13} />
                         </button>
                       )}
-                      {canPay && m.remaining > 0 && (
+                      {m.remaining > 0 && m.received_today > 0 && m.due_now <= 0 && <Badge tone="emerald">Received today</Badge>}
+                      {canPay && m.remaining > 0 && !(m.received_today > 0 && m.due_now <= 0) && (
                         <button onClick={() => setMoney({ kind: 'collect', member: m })} className={`${smallBtn} border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40`}>
                           Collect
                         </button>
@@ -189,7 +248,7 @@ const CommitteeDetail = ({ id, onBack }) => {
       </div>
 
       {editing && <CommitteeForm committee={committee} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
-      {money && <CommitteeMoneyForm kind={money.kind} committee={committee} member={money.member} onClose={() => setMoney(null)} onSaved={() => { setMoney(null); load(); }} />}
+      {money && <CommitteeMoneyForm kind={money.kind} committee={committee} member={money.member} onClose={() => setMoney(null)} onSaved={() => saved(money)} />}
       {account && <MemberAccount committee={committee} member={account} onReceipt={setPayment} onRemind={() => setReminder(account)} onChanged={load} onClose={() => setAccountId(null)} />}
       {reminder && (
         <SendMessageModal title="Send Pending Amount" customer={reminder} text={committeeReminderMessage({ committee, member: reminder })} onClose={() => setReminder(null)} />

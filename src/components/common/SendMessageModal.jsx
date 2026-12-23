@@ -14,14 +14,16 @@ const whatsAppClass = `${linkClass} bg-emerald-600 hover:bg-emerald-700`;
  * The user presses Send in WhatsApp / SMS; nothing is sent from here.
  * slip: { name, render(props) } - picture file name, and the paper slip (it must pass ref and className on).
  * zClass: needed only when opened on top of the receipt.
+ * askNumber: the customer may have no number, so a box to type one is shown (onNumber gets it when a message is sent).
  */
-const SendMessageModal = ({ customer, text, slip = null, title = 'Send Message', zClass, onClose }) => {
+const SendMessageModal = ({ customer, text, slip = null, title = 'Send Message', zClass, askNumber = false, onNumber, onClose }) => {
+  const [phone, setPhone] = useState(customer.phone && customer.phone !== 'N/A' ? customer.phone : '');
   const [message, setMessage] = useState(text);
   const [picture, setPicture] = useState(null); // File, made before the click
   const [pictureFailed, setPictureFailed] = useState(false); // then WhatsApp gets the text
   const [nextStep, setNextStep] = useState('');
   const slipRef = useRef(null);
-  const number = toMobileNumber(customer.phone);
+  const number = toMobileNumber(askNumber ? phone : customer.phone);
   const empty = !message.trim();
   const sendsReceipt = Boolean(slip) && !pictureFailed;
 
@@ -38,6 +40,7 @@ const SendMessageModal = ({ customer, text, slip = null, title = 'Send Message',
   }, [slipName]);
 
   const sendReceipt = async () => {
+    onNumber?.(phone);
     if (canSharePicture(picture)) {
       try {
         await navigator.share({ files: [picture] });
@@ -58,8 +61,14 @@ const SendMessageModal = ({ customer, text, slip = null, title = 'Send Message',
   };
 
   return (
-    <Modal title={title} subtitle={`${customer.name} · ${customer.phone || 'no number'}`} icon={FaWhatsapp} zClass={zClass} onClose={onClose}>
+    <Modal title={title} subtitle={`${customer.name} · ${(askNumber ? phone : customer.phone) || 'no number'}`} icon={FaWhatsapp} zClass={zClass} onClose={onClose}>
       <div className="space-y-4">
+        {askNumber && (
+          <Field label="WhatsApp / mobile number">
+            <input type="tel" inputMode="tel" placeholder="e.g. 03001234567" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} />
+          </Field>
+        )}
+
         {slip && (
           <div>
             <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Receipt (WhatsApp)</p>
@@ -75,7 +84,7 @@ const SendMessageModal = ({ customer, text, slip = null, title = 'Send Message',
 
         {!number ? (
           <p role="alert" className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-xs font-bold text-amber-700 dark:text-amber-300">
-            This is not a valid mobile number. Edit the customer and write it like 03001234567.
+            {askNumber ? 'Write a valid mobile number above, like 03001234567.' : 'This is not a valid mobile number. Edit the customer and write it like 03001234567.'}
           </p>
         ) : nextStep ? (
           <p role="status" className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-xs font-bold text-emerald-700 dark:text-emerald-300">
@@ -94,7 +103,7 @@ const SendMessageModal = ({ customer, text, slip = null, title = 'Send Message',
           </button>
           {/* SMS needs a phone (or a computer linked to one) */}
           {number && !empty && (
-            <a href={smsLink(number, message)} className={`${linkClass} bg-blue-600 hover:bg-blue-700`}>
+            <a href={smsLink(number, message)} onClick={() => onNumber?.(phone)} className={`${linkClass} bg-blue-600 hover:bg-blue-700`}>
               <FaSms /> SMS
             </a>
           )}
@@ -104,7 +113,7 @@ const SendMessageModal = ({ customer, text, slip = null, title = 'Send Message',
             </button>
           )}
           {number && !sendsReceipt && !empty && (
-            <a href={whatsAppLink(number, message)} target="_blank" rel="noopener noreferrer" className={whatsAppClass}>
+            <a href={whatsAppLink(number, message)} onClick={() => onNumber?.(phone)} target="_blank" rel="noopener noreferrer" className={whatsAppClass}>
               <FaWhatsapp /> WhatsApp
             </a>
           )}

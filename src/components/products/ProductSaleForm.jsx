@@ -118,6 +118,11 @@ const ProductSaleForm = ({ product, branches, defaultBranchId, onClose, onSaved 
     setSaving(true);
     try {
       const res = await productSaleAPI.create(data);
+      if (res.offline) {
+        toast.success(res.message);
+        onSaved(null);
+        return;
+      }
       toast.success(`Sale ${res.data.product_sale.invoice_number} saved.`);
       onSaved(isWalkIn ? null : res.data.product_sale.id); // a registered customer can get the bill as a message
     } catch {

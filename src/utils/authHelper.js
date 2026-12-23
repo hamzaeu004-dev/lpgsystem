@@ -1,4 +1,5 @@
 import api from '../api/axiosConfig';
+import { clearReads } from '../offline/readCache';
 
 // The login token and the logged-in user are kept in the browser after login.
 // The token is sent to the API on every request (see api/axiosConfig.js).
@@ -21,6 +22,7 @@ export const getCurrentUser = () => {
 export const clearLogin = () => {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  clearReads(); // saved lists of this user (waiting entries stay until they are sent)
 };
 
 // Ask the backend for a token. Wrong email/password -> the API error toast is shown and this throws.

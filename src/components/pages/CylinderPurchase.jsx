@@ -13,8 +13,11 @@ import { fetchSizes } from '../../features/cylinders/cylinderSlice';
 import { formatCurrency } from '../../utils/helpers';
 import CylinderPurchaseForm from '../purchase/CylinderPurchaseForm';
 import SetPriceForm from '../purchase/SetPriceForm';
-import { FaPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaTag } from 'react-icons/fa';
+import { FaPlus, FaSearch, FaTimes, FaEdit, FaTrash, FaTag, FaReceipt } from 'react-icons/fa';
 import CardTable from '../common/CardTable';
+import ReceiptWindow from '../common/ReceiptWindow';
+import { purchaseMessage } from '../../utils/messages';
+import PurchaseSlip from '../purchase/PurchaseSlip';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -49,6 +52,8 @@ const CylinderPurchase = () => {
   const [detailPurchase, setDetailPurchase] = useState(null);
   const [pricePurchase, setPricePurchase] = useState(null); // purchase whose prices the admin is setting
 
+  const [slipId, setSlipId] = useState(null); // purchase whose slip is open
+  const slipPurchase = purchases.find((p) => p.id === slipId);
   const canPrice = can('cylinder-purchases.price');
   // A purchase that already has its price can only be edited by someone who sets prices
   const canEdit = (p) => can('cylinder-purchases.update') && (isPending(p) || canPrice);
@@ -88,7 +93,8 @@ const CylinderPurchase = () => {
     dispatch(fetchSuppliers());
   };
 
-  const handleSaved = () => {
+  const handleSaved = (created) => {
+    if (created?.id) setSlipId(created.id);
     setFormPurchase(undefined);
     setPricePurchase(null);
     setDetailPurchase(null);
@@ -257,6 +263,10 @@ const CylinderPurchase = () => {
                         className={`${iconBtnClass} border-amber-200 dark:border-amber-900 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40`}>
                         <FaTag size={12} />
                       </button>)}
+                      <button onClick={stop(() => setSlipId(p.id))} title="Invoice slip" aria-label="Invoice slip"
+                        className={`${iconBtnClass} border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
+                        <FaReceipt size={12} />
+                      </button>
                       {canEdit(p) && (<button onClick={stop(() => setFormPurchase(p))} title="Edit"
                         className={`${iconBtnClass} border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
                         <FaEdit size={12} />
@@ -364,6 +374,10 @@ const CylinderPurchase = () => {
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-sm font-semibold hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
                   <FaTrash size={12} /> Delete
                 </button>)}
+                <button onClick={() => setSlipId(detailPurchase.id)}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+                  <FaReceipt size={12} /> Slip
+                </button>
                 {canEdit(detailPurchase) && (<button onClick={() => setFormPurchase(detailPurchase)}
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
                   <FaEdit size={12} /> Edit
@@ -390,6 +404,20 @@ const CylinderPurchase = () => {
       {/* Admin sets the prices of a price-pending purchase */}
       {pricePurchase && (
         <SetPriceForm type="cylinder" purchase={pricePurchase} onClose={() => setPricePurchase(null)} onSaved={handleSaved} />
+      )}
+
+      {/* Invoice slip: opens after saving and from the list */}
+      {slipId && (
+        <ReceiptWindow
+          ready={purchases.some((p) => p.id === slipId)}
+          slip={{
+            name: `Purchase-${slipId}`,
+            render: (props) => <PurchaseSlip kind="cylinder" showPrice={canPrice} purchase={purchases.find((p) => p.id === slipId) || null} {...props} />,
+          }}
+          customer={slipPurchase?.supplier?.phone ? slipPurchase.supplier : null}
+          text={slipPurchase ? purchaseMessage({ purchase: slipPurchase, showPrice: canPrice }) : ''}
+          onClose={() => setSlipId(null)}
+        />
       )}
     </div>
   );

@@ -142,8 +142,8 @@ const MemberAccount = ({ committee, member, onReceipt, onRemind, onChanged, onCl
                     <td className={`${td} text-right font-black`}>{fmt(r.balance)}</td>
                     <td className={td}>
                       <div className="flex justify-end gap-1">
-                        {r.payment && (
-                          <button type="button" onClick={() => onReceipt(r.payment)} title="See, print or send the receipt" aria-label="Receipt"
+                        {(r.payment || r.payout) && (
+                          <button type="button" onClick={() => onReceipt(r.payment || r.payout)} title="See, print or send the receipt" aria-label="Receipt"
                             className={`${rowBtn} border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
                             <FaReceipt size={11} />
                           </button>

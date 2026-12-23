@@ -11,6 +11,7 @@ import { PAYMENT_METHODS, REGULATORS } from '../../utils/constants';
 import { can } from '../../utils/permissions';
 import RowField, { billRowClass } from '../common/RowField';
 import { RateTypeToggle } from '../common/FormParts';
+import { rateForWeight } from './cylinderRate';
 
 const inputClass =
   'mt-1 w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#A5D6A7]/30 focus:border-[#A5D6A7] disabled:opacity-60 disabled:cursor-not-allowed';
@@ -82,8 +83,21 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   const setInvoice = useCallback((update) => setForm((f) => ({ ...f, invoice_number: update(f.invoice_number) })), []);
   const isAutoInvoice = useAutoInvoice('refill', form.branch_id, !isEdit, setInvoice);
+  // Per cylinder: the 11.8 kg rate typed at the top fills every row by its weight (a row can still be changed)
+  const [cylinderRate, setCylinderRate] = useState('');
+  const rateOfSize = (baseRate, sizeId) => rateForWeight(baseRate, sizes.find((s) => s.id === Number(sizeId))?.weight);
+  const applyCylinderRate = (value) => {
+    setCylinderRate(value);
+    setItems((list) => list.map((item) => ({ ...item, rate_per_cylinder: rateOfSize(value, item.cylinder_size_id) })));
+  };
   const setItem = (index, key, value) =>
-    setItems((list) => list.map((item, i) => (i === index ? { ...item, [key]: value } : item)));
+    setItems((list) => list.map((item, i) => {
+      if (i !== index) return item;
+      const changed = { ...item, [key]: value };
+      // Another weight has another rate
+      if (key === 'cylinder_size_id' && cylinderRate) changed.rate_per_cylinder = rateOfSize(cylinderRate, value);
+      return changed;
+    }));
 
   // Live preview of kg and price for each row
   const perCylinder = form.rate_type === 'per_cylinder';
@@ -136,15 +150,16 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
     }
 
     setSaving(true);
+    let created = null; // a new purchase: its slip opens after saving
     try {
       if (isEdit) {
         await purchaseAPI.update(purchase.id, data);
         toast.success(showPrice ? 'Purchase updated. Stock and supplier ledger adjusted.' : 'Purchase updated. Stock adjusted.');
       } else {
-        await purchaseAPI.create(data);
+        created = (await purchaseAPI.create(data)).data;
         toast.success(showPrice ? 'Purchase saved. Stock and supplier ledger updated.' : 'Stock added. The admin will set the price.');
       }
-      onSaved();
+      onSaved(created);
     } catch {
       // e.g. "not enough empty cylinders" or "invoice already taken" — shown by interceptor
     } finally {
@@ -210,7 +225,11 @@ const PurchaseForm = ({ purchase, onClose, onSaved }) => {
                     <RateTypeToggle value={form.rate_type} onChange={(v) => setField('rate_type', v)} />
                   </div>
                   {perCylinder ? (
-                    <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">Enter the rate of one cylinder in each row below.</p>
+                    <>
+                      <input type="number" min="0.01" step="0.01" placeholder="Rate of 11.8 kg cylinder, e.g. 3500" value={cylinderRate}
+                        onChange={(e) => applyCylinderRate(e.target.value)} className={inputClass} />
+                      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Other weights are worked out by kg. You can change any row.</p>
+                    </>
                   ) : (
                     <input type="number" required min="0.01" step="0.01" placeholder="Rate per kg, e.g. 300" value={form.rate_per_kg}
                       onChange={(e) => setField('rate_per_kg', e.target.value)} className={inputClass} />

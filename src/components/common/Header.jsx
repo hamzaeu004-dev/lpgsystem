@@ -14,6 +14,8 @@ import SALES_CATEGORIES from '../../config/salesCategories';
 import MILK_CATEGORIES from '../../config/milkCategories';
 import toast from 'react-hot-toast';
 
+import OfflineStatus from '../../offline/OfflineStatus';
+
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/expense': 'Expense',
@@ -186,6 +188,7 @@ const Header = ({ toggleSidebar }) => {
       </div>
 
       <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+        <OfflineStatus />
         {/* Light / dark mode: the icon shows the mode it switches to */}
         <button
           type="button"
