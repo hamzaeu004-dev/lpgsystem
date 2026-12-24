@@ -8,6 +8,8 @@ import { registerRoute } from 'workbox-routing';
 self.skipWaiting();
 clientsClaim();
 cleanupOutdatedCaches();
+// Must be before createHandlerBoundToURL, which only accepts a file already in this list
+precacheAndRoute(self.__WB_MANIFEST);
 
 // Every page: ask the server first (so a new version shows at once), saved copy when offline
 const savedPage = createHandlerBoundToURL(`${process.env.PUBLIC_URL}/index.html`);
@@ -26,5 +28,3 @@ registerRoute(
     return savedPage(options);
   }
 );
-
-precacheAndRoute(self.__WB_MANIFEST);
