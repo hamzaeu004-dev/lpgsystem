@@ -215,7 +215,7 @@ const CommitteeDetail = ({ id, onBack }) => {
                     {m.given > 0 && <p className="text-[11px] text-slate-400">{m.to_give > 0 ? `left ${fmt(m.to_give)}` : 'complete'}</p>}
                   </td>
                   <td className={tdClass}>
-                    <div className="flex items-center justify-end gap-1.5">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
                       {m.paid > 0 && (
                         <button onClick={() => setPayment(latest(committee, m.id, 'collect'))} title="Last qist receipt" aria-label="Last qist receipt"
                           className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
@@ -234,6 +234,12 @@ const CommitteeDetail = ({ id, onBack }) => {
                           Collect
                         </button>
                       )}
+                      {canPay && m.remaining > 0 && (
+                        <button onClick={() => setMoney({ kind: 'collect', full: true, member: m })} title="Many qist or the whole committee at once"
+                          className={`${smallBtn} border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40`}>
+                          Pay Full
+                        </button>
+                      )}
                       {canPay && m.to_give > 0 && (
                         <button onClick={() => setMoney({ kind: 'payOut', member: m })} className={`${smallBtn} border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40`}>Give Committee</button>
                       )}
@@ -248,7 +254,7 @@ const CommitteeDetail = ({ id, onBack }) => {
       </div>
 
       {editing && <CommitteeForm committee={committee} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
-      {money && <CommitteeMoneyForm kind={money.kind} committee={committee} member={money.member} onClose={() => setMoney(null)} onSaved={() => saved(money)} />}
+      {money && <CommitteeMoneyForm kind={money.kind} full={money.full} committee={committee} member={money.member} onClose={() => setMoney(null)} onSaved={() => saved(money)} />}
       {account && <MemberAccount committee={committee} member={account} onReceipt={setPayment} onRemind={() => setReminder(account)} onChanged={load} onClose={() => setAccountId(null)} />}
       {reminder && (
         <SendMessageModal title="Send Pending Amount" customer={reminder} text={committeeReminderMessage({ committee, member: reminder })} onClose={() => setReminder(null)} />
