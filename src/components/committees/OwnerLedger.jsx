@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   FaPlus, FaSearch, FaHistory, FaCheckCircle, FaPhoneAlt, FaExclamationCircle, FaPrint, FaWallet,
   FaArrowUp, FaArrowDown, FaTrashAlt, FaFileInvoiceDollar, FaCoins, FaReceipt,
@@ -8,6 +8,7 @@ import CardTable from '../common/CardTable';
 import ReceiptWindow from '../common/ReceiptWindow';
 import OwnerSlip, { ENTRY_TYPES } from './OwnerSlip';
 import { ownerEntryMessage } from '../../utils/messages';
+import { ownerLedgerAPI } from '../../features/ownerLedgerAPI';
 import {
   Badge, EmptyState, Field, Modal, ModalActions, Progress, StatCard, TONE, fmt, inputCls, tdCls, thCls, toolbarInputCls,
 } from '../common/ui';
@@ -36,7 +37,29 @@ const ledgerOf = (party, history) => {
   });
 };
 
-/** Money the owner borrowed or lent personally. Still saved in this browser only, not on the server. */
+// Records made before the database was used stay in this browser as a spare copy
+const OLD_PARTIES = 'lpg_erp_owner_lenden_parties';
+const OLD_HISTORY = 'lpg_erp_owner_lenden_history';
+const MOVED = 'lpg_erp_owner_lenden_moved';
+
+/** Sends the records saved in this browser to the database, one time */
+const moveOldRecords = async () => {
+  if (localStorage.getItem(MOVED)) return;
+  let parties = [];
+  let history = [];
+  try {
+    parties = JSON.parse(localStorage.getItem(OLD_PARTIES)) || [];
+    history = JSON.parse(localStorage.getItem(OLD_HISTORY)) || [];
+  } catch {
+    return; // unreadable: left as it is
+  }
+  if (!parties.length) return;
+  const res = await ownerLedgerAPI.import({ parties, history });
+  localStorage.setItem(MOVED, new Date().toISOString());
+  if (res.data.added) toast.success(res.message);
+};
+
+/** Money the owner borrowed or lent personally. Saved in the database. */
 const OwnerLedger = () => {
   const [ownerTypeFilter, setOwnerTypeFilter] = useState('All');
   const [ownerStatusFilter, setOwnerStatusFilter] = useState('All');
@@ -50,48 +73,25 @@ const OwnerLedger = () => {
 
   const todayStr = new Date().toISOString().split('T')[0];
 
-  // Load Owner Personal Ledger Parties
-  const loadSavedOwnerParties = () => {
-    try {
-      const saved = localStorage.getItem('lpg_erp_owner_lenden_parties');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.error('Failed to load owner ledger parties from localStorage', e);
-    }
-    return [];
-  };
+  const [ownerParties, setOwnerParties] = useState([]);
+  const [ownerHistory, setOwnerHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  // Load Owner Personal Ledger History Logs
-  const loadSavedOwnerHistory = () => {
-    try {
-      const saved = localStorage.getItem('lpg_erp_owner_lenden_history');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.error('Failed to load owner ledger history from localStorage', e);
-    }
-    return [];
-  };
+  const load = useCallback(async () => {
+    const res = await ownerLedgerAPI.getAll();
+    setOwnerParties(res.data.parties);
+    setOwnerHistory(res.data.history);
+    return res.data;
+  }, []);
 
-  const [ownerParties, setOwnerParties] = useState(loadSavedOwnerParties);
-  const [ownerHistory, setOwnerHistory] = useState(loadSavedOwnerHistory);
-
-  const updateOwnerPartiesState = (newParties) => {
-    setOwnerParties(newParties);
-    try {
-      localStorage.setItem('lpg_erp_owner_lenden_parties', JSON.stringify(newParties));
-    } catch (e) {
-      console.error('Failed to save owner ledger parties', e);
-    }
-  };
-
-  const updateOwnerHistoryState = (newHistory) => {
-    setOwnerHistory(newHistory);
-    try {
-      localStorage.setItem('lpg_erp_owner_lenden_history', JSON.stringify(newHistory));
-    } catch (e) {
-      console.error('Failed to save owner ledger history', e);
-    }
-  };
+  useEffect(() => {
+    moveOldRecords()
+      .catch(() => {}) // message shown by interceptor; tried again next time
+      .then(load)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [load]);
 
   const [ownerPartyForm, setOwnerPartyForm] = useState({
     name: '',
@@ -109,41 +109,39 @@ const OwnerLedger = () => {
     notes: ''
   });
 
-  const handleAddOwnerParty = (e) => {
+  const handleAddOwnerParty = async (e) => {
     e.preventDefault();
     if (!ownerPartyForm.name || !ownerPartyForm.amount) {
       toast.error('Please enter Contact Name and Amount');
       return;
     }
-
-    const amountNum = parseFloat(ownerPartyForm.amount);
-    const newParty = {
-      id: Date.now(),
-      name: ownerPartyForm.name,
-      phone: ownerPartyForm.phone || 'N/A',
-      type: ownerPartyForm.type, // 'Borrowed' | 'Lent'
-      initialAmount: amountNum,
-      totalReturned: 0,
-      date: ownerPartyForm.date || todayStr,
-      notes: ownerPartyForm.notes || '',
-      status: 'Active'
-    };
-
-    updateOwnerPartiesState([newParty, ...ownerParties]);
-    toast.success(`Personal record added for ${newParty.name}`);
-    setReceipt({ party: newParty, entry: ledgerOf(newParty, [])[0] });
-    setIsOwnerModalOpen(false);
-    setOwnerPartyForm({
-      name: '',
-      phone: '',
-      type: 'Borrowed',
-      amount: '',
-      date: todayStr,
-      notes: ''
-    });
+    if (saving) return;
+    setSaving(true);
+    const uid = Date.now();
+    try {
+      const res = await ownerLedgerAPI.addParty({
+        uid,
+        name: ownerPartyForm.name,
+        phone: ownerPartyForm.phone || null,
+        type: ownerPartyForm.type,
+        amount: parseFloat(ownerPartyForm.amount),
+        date: ownerPartyForm.date || todayStr,
+        notes: ownerPartyForm.notes || null,
+      });
+      toast.success(res.message);
+      setIsOwnerModalOpen(false);
+      setOwnerPartyForm({ name: '', phone: '', type: 'Borrowed', amount: '', date: todayStr, notes: '' });
+      const data = await load();
+      const party = data.parties.find((p) => p.id === uid);
+      if (party) setReceipt({ party, entry: ledgerOf(party, [])[0] });
+    } catch {
+      // shown by interceptor, the form stays open
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleRecordOwnerTxn = (e) => {
+  const handleRecordOwnerTxn = async (e) => {
     e.preventDefault();
     if (!selectedOwnerParty || !ownerTxnForm.amount) {
       toast.error('Please enter a valid amount');
@@ -171,39 +169,39 @@ const OwnerLedger = () => {
       Lend_More: 'More money given',
     }[txnType];
 
-    const newTxn = {
-      id: `OLD-${1000 + ownerHistory.length + 1}`,
-      partyId: selectedOwnerParty.id,
-      partyName: selectedOwnerParty.name,
-      txnType,
-      amount: amountNum,
-      date: ownerTxnForm.date || todayStr,
-      paymentMode: ownerTxnForm.paymentMode,
-      notes: ownerTxnForm.notes || defaultNote
-    };
-
-    const total = selectedOwnerParty.initialAmount + (more ? amountNum : 0);
-    const returned = selectedOwnerParty.totalReturned + (more ? 0 : amountNum);
-    const updatedParty = { ...selectedOwnerParty, initialAmount: total, totalReturned: returned, status: returned >= total ? 'Cleared' : 'Active' };
-    const newHistory = [newTxn, ...ownerHistory];
-
-    updateOwnerHistoryState(newHistory);
-    updateOwnerPartiesState(ownerParties.map((p) => (p.id === updatedParty.id ? updatedParty : p)));
-
-    toast.success(
-      {
-        Pay_Back: `Paid back Rs. ${amountNum.toLocaleString()} to ${updatedParty.name}`,
-        Receive_Back: `Received back Rs. ${amountNum.toLocaleString()} from ${updatedParty.name}`,
-        Borrow_More: `Took Rs. ${amountNum.toLocaleString()} more from ${updatedParty.name}`,
-        Lend_More: `Gave Rs. ${amountNum.toLocaleString()} more to ${updatedParty.name}`,
-      }[txnType]
-    );
-
-    // The receipt opens at once
-    setReceipt({ party: updatedParty, entry: ledgerOf(updatedParty, newHistory).at(-1) });
-    setIsOwnerTxnModalOpen(false);
-    setSelectedOwnerParty(null);
-    setOwnerTxnForm({ amount: '', date: todayStr, paymentMode: 'Cash', notes: '' });
+    if (saving) return;
+    setSaving(true);
+    const partyId = selectedOwnerParty.id;
+    const name = selectedOwnerParty.name;
+    try {
+      await ownerLedgerAPI.addEntry(partyId, {
+        uid: `OLD-${Date.now()}`,
+        txn_type: txnType,
+        amount: amountNum,
+        date: ownerTxnForm.date || todayStr,
+        payment_mode: ownerTxnForm.paymentMode,
+        notes: ownerTxnForm.notes || defaultNote,
+      });
+      toast.success(
+        {
+          Pay_Back: `Paid back Rs. ${amountNum.toLocaleString()} to ${name}`,
+          Receive_Back: `Received back Rs. ${amountNum.toLocaleString()} from ${name}`,
+          Borrow_More: `Took Rs. ${amountNum.toLocaleString()} more from ${name}`,
+          Lend_More: `Gave Rs. ${amountNum.toLocaleString()} more to ${name}`,
+        }[txnType]
+      );
+      setIsOwnerTxnModalOpen(false);
+      setSelectedOwnerParty(null);
+      setOwnerTxnForm({ amount: '', date: todayStr, paymentMode: 'Cash', notes: '' });
+      const data = await load();
+      const party = data.parties.find((p) => p.id === partyId);
+      // The receipt opens at once
+      if (party) setReceipt({ party, entry: ledgerOf(party, data.history).at(-1) });
+    } catch {
+      // shown by interceptor, the form stays open
+    } finally {
+      setSaving(false);
+    }
   };
 
   // A number typed while sending a receipt is kept for the next time
@@ -211,15 +209,17 @@ const OwnerLedger = () => {
     const typed = phone.trim();
     const party = ownerParties.find((p) => p.id === partyId);
     if (!typed || !party || party.phone === typed) return;
-    updateOwnerPartiesState(ownerParties.map((p) => (p.id === partyId ? { ...p, phone: typed } : p)));
+    ownerLedgerAPI.savePhone(partyId, typed).then(load).catch(() => {});
     setReceipt((r) => (r ? { ...r, party: { ...r.party, phone: typed } } : r));
   };
 
-  const handleDeleteOwnerParty = (partyId) => {
-    if (window.confirm('Are you sure you want to delete this personal loan record?')) {
-      const updated = ownerParties.filter((p) => p.id !== partyId);
-      updateOwnerPartiesState(updated);
-      toast.success('Record deleted successfully');
+  const handleDeleteOwnerParty = async (partyId) => {
+    if (!window.confirm('Are you sure you want to delete this personal loan record?')) return;
+    try {
+      toast.success((await ownerLedgerAPI.deleteParty(partyId)).message);
+      await load();
+    } catch {
+      // shown by interceptor
     }
   };
 
@@ -299,7 +299,7 @@ const OwnerLedger = () => {
         {displayedOwnerParties.length === 0 ? (
             <EmptyState
               icon={FaWallet}
-              title={ownerParties.length === 0 ? 'No loan records yet' : 'No matching records'}
+              title={loading ? 'Loading...' : ownerParties.length === 0 ? 'No loan records yet' : 'No matching records'}
               text={ownerParties.length === 0 ? 'Track money the owner borrowed or lent personally.' : 'Try a different search or filter.'}
               action={
                 ownerParties.length === 0 && (
