@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
 
-const CYLINDER_COLORS = ['#1d4ed8', '#b91c1c', '#166534', '#7c3aed', '#c2410c'];
+export const CYLINDER_COLORS = ['#1d4ed8', '#b91c1c', '#166534', '#7c3aed', '#c2410c'];
 
 // Level = share of this weight's cylinders that are filled
 const levelOf = (percent, total) => {
@@ -20,7 +20,7 @@ const shapeOf = (weight) => {
 };
 
 /** A realistic LPG cylinder: round steel body, handle ring, brass valve and foot ring */
-const CylinderPicture = ({ color, weight }) => {
+export const CylinderPicture = ({ color, weight }) => {
   const id = useId().replace(/:/g, '');
   const { body, width } = shapeOf(weight);
   const top = 30;                   // where the shoulder dome starts

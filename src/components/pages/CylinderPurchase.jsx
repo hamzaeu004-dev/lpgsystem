@@ -18,6 +18,7 @@ import CardTable from '../common/CardTable';
 import ReceiptWindow from '../common/ReceiptWindow';
 import { purchaseMessage } from '../../utils/messages';
 import PurchaseSlip from '../purchase/PurchaseSlip';
+import SizeBoughtCards from '../purchase/SizeBoughtCards';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -42,6 +43,7 @@ const CylinderPurchase = () => {
   const { cylinderPurchases: purchases, loadingCylinder: loading } = useSelector((state) => state.purchases);
   const { shops } = useSelector((state) => state.shops);
   const { suppliers } = useSelector((state) => state.suppliers);
+  const { sizes } = useSelector((state) => state.cylinders);
 
   const [branchFilter, setBranchFilter] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
@@ -218,6 +220,18 @@ const CylinderPurchase = () => {
           </>
         )}
       </div>
+
+      <SizeBoughtCards sizes={sizes} purchases={visiblePurchases} caption="Bought" showMoney={canPrice}
+        detail={(rows) => {
+          const count = (condition) => rows.filter((i) => i.condition === condition).reduce((n, i) => n + Number(i.quantity), 0);
+          return (
+            <>
+              <span className="text-emerald-600 dark:text-emerald-400">{count('filled')} filled</span>
+              <span className="text-slate-400"> · </span>
+              <span className="text-rose-600 dark:text-rose-400">{count('empty')} empty</span>
+            </>
+          );
+        }} />
 
       {/* List */}
       {loading ? (

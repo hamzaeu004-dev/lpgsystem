@@ -18,6 +18,7 @@ import CardTable from '../common/CardTable';
 import ReceiptWindow from '../common/ReceiptWindow';
 import { purchaseMessage } from '../../utils/messages';
 import PurchaseSlip from '../purchase/PurchaseSlip';
+import SizeBoughtCards from '../purchase/SizeBoughtCards';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -42,6 +43,7 @@ const Purchase = () => {
   const { purchases, loading } = useSelector((state) => state.purchases);
   const { shops } = useSelector((state) => state.shops);
   const { suppliers } = useSelector((state) => state.suppliers);
+  const { sizes } = useSelector((state) => state.cylinders);
 
   const [branchFilter, setBranchFilter] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
@@ -221,6 +223,11 @@ const Purchase = () => {
           </>
         )}
       </div>
+
+      <SizeBoughtCards sizes={sizes} purchases={visiblePurchases} caption="Cylinders refilled" showMoney={canPrice}
+        detail={(rows) => (
+          <span className="text-emerald-600 dark:text-emerald-400">{rows.reduce((kg, i) => kg + Number(i.total_kg || 0), 0).toFixed(2)} kg gas</span>
+        )} />
 
       {/* Purchase list */}
       {loading ? (
