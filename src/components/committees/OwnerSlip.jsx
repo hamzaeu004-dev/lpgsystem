@@ -1,5 +1,5 @@
 import React from 'react';
-import { BUSINESS_NAME } from '../../utils/constants';
+import { Slip, SlipFoot, SlipHead, Total } from '../common/slipParts';
 import { Divider, Line, dateLabel, money } from '../sales/ReceiptSlip';
 
 /**
@@ -23,19 +23,16 @@ const OwnerSlip = ({ party, entry, id, ref, className = '' }) => {
   const type = ENTRY_TYPES[entry.txnType];
   const borrowed = party.type === 'Borrowed';
   return (
-    <div id={id} ref={ref} className={`receipt-slip bg-white text-black w-[302px] px-3 py-4 font-mono text-[11.5px] leading-snug ${className}`}>
-      <div className="text-center text-[17px] font-bold uppercase tracking-wide">{BUSINESS_NAME}</div>
-      <Divider solid />
-      <div className="text-center font-bold tracking-[0.15em]">PERSONAL LEDGER</div>
-      <Divider solid />
+    <Slip id={id} ref={ref} className={className}>
+      {/* The saved id already starts with letters (OLB- / OLD-): only its number is printed */}
+      <SlipHead kind="owner" number={String(entry.id).replace(/^[A-Z]+-/, '')} />
 
-      <Line label="Receipt No:" value={entry.id} bold />
       <Line label="Date:" value={dateLabel(entry.date)} />
       <Line label={borrowed ? 'Taken from:' : 'Given to:'} value={party.name} />
       {party.phone && party.phone !== 'N/A' && <Line label="Phone:" value={party.phone} />}
 
       <Divider />
-      <Line label={type.big} value={money(entry.amount)} bold big />
+      <Total label={type.big} value={money(entry.amount)} />
       {entry.paymentMode && <Line label="Mode:" value={entry.paymentMode} />}
       {entry.notes && <div className="mt-1">Note: {entry.notes}</div>}
 
@@ -44,13 +41,12 @@ const OwnerSlip = ({ party, entry, id, ref, className = '' }) => {
       <Line label={borrowed ? 'Paid back' : 'Received back'} value={money(entry.settled)} />
       <Line label={borrowed ? 'Still to pay' : 'Still to receive'} value={money(entry.balance)} bold />
 
-      <Divider solid />
       <div className="mt-8 grid grid-cols-2 gap-4 text-center text-[10px]">
         <div className="border-t border-black pt-1">Owner</div>
         <div className="border-t border-black pt-1">{party.name}</div>
       </div>
-      <div className="text-center mt-3 text-[10px]">Please keep this receipt for your record.</div>
-    </div>
+      <SlipFoot />
+    </Slip>
   );
 };
 

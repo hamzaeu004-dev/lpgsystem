@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
-import { FaEdit, FaHandHoldingUsd, FaTimes, FaTrash } from 'react-icons/fa';
+import { FaEdit, FaTimes, FaTrash, FaTruck } from 'react-icons/fa';
 import CardTable from '../common/CardTable';
 import { Badge, EmptyState, fmt } from '../common/ui';
 import { can } from '../../utils/permissions';
-import { dayLabel, vehicleAPI } from '../../features/vehicles/vehicleAPI';
+import { dayLabel, kindInfo, vehicleAPI } from '../../features/vehicles/vehicleAPI';
 import VehicleIncomeForm from './VehicleIncomeForm';
 import VehicleReceiveForm from './VehicleReceiveForm';
 
@@ -14,7 +14,7 @@ const iconBtn = 'p-2 rounded-lg border cursor-pointer';
 
 const dueOf = (i) => Number(i.total_amount) - i.receipts.reduce((sum, r) => sum + Number(r.amount), 0);
 
-/** The jobs of a vehicle: what each one earns, the money received and the udhaar */
+/** The trips of a vehicle: earning, expenses, profit, money received and udhaar of each */
 const VehicleEarnings = ({ vehicle, onChanged }) => {
   const [editing, setEditing] = useState(null);
   const [receiving, setReceiving] = useState(null);
@@ -30,7 +30,7 @@ const VehicleEarnings = ({ vehicle, onChanged }) => {
   };
 
   if (vehicle.incomes.length === 0) {
-    return <EmptyState icon={FaHandHoldingUsd} title="No earning yet" text="Press Add Earning for a trip or rent of this vehicle." />;
+    return <EmptyState icon={FaTruck} title="No trip yet" text="Press Add Trip to write its earning and expenses together." />;
   }
 
   return (
@@ -39,8 +39,10 @@ const VehicleEarnings = ({ vehicle, onChanged }) => {
         <thead className="bg-slate-50 dark:bg-slate-800/60">
           <tr>
             <th className={thClass}>Date</th>
-            <th className={thClass}>Party / work</th>
-            <th className={`${thClass} text-right`}>Total</th>
+            <th className={thClass}>Party / trip</th>
+            <th className={`${thClass} text-right`}>Earning</th>
+            <th className={thClass}>Expense</th>
+            <th className={`${thClass} text-right`}>Profit</th>
             <th className={thClass}>Received</th>
             <th className={`${thClass} text-right`}>Udhaar</th>
             <th className={`${thClass} text-right`}>Actions</th>
@@ -49,6 +51,9 @@ const VehicleEarnings = ({ vehicle, onChanged }) => {
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
           {vehicle.incomes.map((i) => {
             const due = dueOf(i);
+            const costs = vehicle.expenses.filter((x) => x.vehicle_income_id === i.id);
+            const spent = costs.reduce((sum, x) => sum + Number(x.amount), 0);
+            const profit = Number(i.total_amount) - spent;
             return (
               <tr key={i.id}>
                 <td className={`${tdClass} whitespace-nowrap`}>{dayLabel(i.income_date)}</td>
@@ -58,6 +63,16 @@ const VehicleEarnings = ({ vehicle, onChanged }) => {
                   {(i.title || i.note) && <p className="text-xs text-slate-400">{[i.title, i.note].filter(Boolean).join(' · ')}</p>}
                 </td>
                 <td className={`${tdClass} text-right whitespace-nowrap font-bold`}>{fmt(i.total_amount)}</td>
+                <td className={tdClass}>
+                  {costs.length === 0 && <span className="text-xs text-slate-400">None</span>}
+                  {costs.map((x) => (
+                    <p key={x.id} className="text-xs whitespace-nowrap text-slate-500 dark:text-slate-400">
+                      {x.title || kindInfo(x.kind).label} <span className="font-bold text-rose-600 dark:text-rose-400">{fmt(x.amount)}</span>
+                    </p>
+                  ))}
+                  {costs.length > 1 && <p className="text-xs font-bold whitespace-nowrap">Total {fmt(spent)}</p>}
+                </td>
+                <td className={`${tdClass} text-right whitespace-nowrap font-bold ${profit < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{fmt(profit)}</td>
                 <td className={tdClass}>
                   {i.receipts.length === 0 && <span className="text-xs text-slate-400">Nothing yet</span>}
                   {i.receipts.map((r) => (
@@ -85,14 +100,14 @@ const VehicleEarnings = ({ vehicle, onChanged }) => {
                       </button>
                     )}
                     {can('vehicles.update') && (
-                      <button type="button" onClick={() => setEditing(i)} title="Edit" aria-label="Edit earning"
+                      <button type="button" onClick={() => setEditing(i)} title="Edit" aria-label="Edit trip"
                         className={`${iconBtn} border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800`}>
                         <FaEdit size={12} />
                       </button>
                     )}
                     {can('vehicles.delete') && (
-                      <button type="button" onClick={() => run(`Delete this earning of ${i.party_name} and its received money?`, () => vehicleAPI.deleteIncome(i.id))}
-                        title="Delete" aria-label="Delete earning"
+                      <button type="button" onClick={() => run(`Delete this trip of ${i.party_name} with its expenses and received money?`, () => vehicleAPI.deleteIncome(i.id))}
+                        title="Delete" aria-label="Delete trip"
                         className={`${iconBtn} border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40`}>
                         <FaTrash size={12} />
                       </button>

@@ -1,6 +1,6 @@
 import React from 'react';
-import { BUSINESS_NAME } from '../../utils/constants';
-import { BUSINESS_TAGLINE, Divider, Line, dateLabel, methodLabel, money } from '../sales/ReceiptSlip';
+import { Slip, SlipFoot, SlipHead, Stamp, Total } from '../common/slipParts';
+import { Divider, Line, dateLabel, methodLabel, money } from '../sales/ReceiptSlip';
 
 const amount = (n) => (Number(n) || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 });
 const ROW = 'grid grid-cols-[1fr_36px_60px_66px] gap-1';
@@ -39,22 +39,13 @@ const PurchaseSlip = ({ purchase, kind = 'gas', showPrice = true, id, ref, class
   const grid = priced ? ROW : ROW_NO_PRICE;
 
   return (
-    <div id={id} ref={ref} className={`receipt-slip bg-white text-black w-[302px] px-3 py-4 font-mono text-[11.5px] leading-snug ${className}`}>
+    <Slip id={id} ref={ref} className={className}>
       {!purchase ? (
         <p className="text-center py-6">Loading...</p>
       ) : (
         <>
-          <div className="text-center">
-            <div className="text-[17px] font-bold uppercase tracking-wide">{BUSINESS_NAME}</div>
-            <div className="text-[10.5px]">{BUSINESS_TAGLINE}</div>
-            <div className="mt-1">{purchase.branch?.name}</div>
-          </div>
+          <SlipHead kind={kind === 'cylinder' ? 'purchaseCylinder' : 'purchaseGas'} number={purchase.invoice_number} branch={{ name: purchase.branch?.name }} />
 
-          <Divider solid />
-          <div className="text-center font-bold tracking-[0.2em]">PURCHASE INVOICE</div>
-          <Divider solid />
-
-          <Line label="Invoice No:" value={purchase.invoice_number} bold />
           <Line label="Date:" value={dateLabel(purchase.purchase_date)} />
           <Line label="Supplier:" value={purchase.supplier?.name || '-'} />
           {purchase.supplier?.phone && <Line label="Phone:" value={purchase.supplier.phone} />}
@@ -85,9 +76,10 @@ const PurchaseSlip = ({ purchase, kind = 'gas', showPrice = true, id, ref, class
           <Line label="Total gas" value={`${amount(totalKg)} kg`} />
           {priced ? (
             <>
-              <Line label="TOTAL" value={money(purchase.total_amount)} bold big />
+              <Total label="TOTAL" value={money(purchase.total_amount)} />
               <Line label={`Paid${paid > 0 && method ? ` (${methodLabel(method)})` : ''}`} value={money(paid)} />
               <Line label="Balance Due" value={money(purchase.due_amount)} bold />
+              <Stamp>{Number(purchase.due_amount) > 0 ? 'BALANCE DUE' : 'PAID'}</Stamp>
             </>
           ) : (
             <div className="mt-1 text-center text-[10px]">Price is not set yet.</div>
@@ -95,11 +87,10 @@ const PurchaseSlip = ({ purchase, kind = 'gas', showPrice = true, id, ref, class
 
           {purchase.description && <div className="mt-2">Note: {purchase.description}</div>}
 
-          <Divider solid />
-          <div className="text-center text-[10px]">Please keep this invoice for your record.</div>
+          <SlipFoot thanks="Purchase record" note="Please keep this invoice for your record." />
         </>
       )}
-    </div>
+    </Slip>
   );
 };
 

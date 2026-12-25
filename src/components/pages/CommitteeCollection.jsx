@@ -1,24 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FaChevronRight, FaHandHoldingUsd, FaPlus, FaWallet } from 'react-icons/fa';
+import { FaChevronRight, FaHandHoldingUsd, FaPlus } from 'react-icons/fa';
 import { Badge, EmptyState, Progress, fmt } from '../common/ui';
 import CommitteeDetail from '../committees/CommitteeDetail';
 import CommitteeForm from '../committees/CommitteeForm';
-import OwnerLedger from '../committees/OwnerLedger';
-import { can, isOwner } from '../../utils/permissions';
+import { can } from '../../utils/permissions';
 import { committeeAPI, nextPotLabel, progressLabel } from '../../features/committees/committeeAPI';
 
-const TABS = [
-  { id: 'committees', label: 'Committees', icon: FaHandHoldingUsd },
-  { id: 'ledger', label: 'Owner Ledger', icon: FaWallet },
-];
-
-/** The owner's committees (?id= opens one) and the owner's personal loans. Not part of the shop cash. */
+/** The owner's committees (?id= opens one). Not part of the shop cash. */
 const CommitteeCollection = () => {
   const [params, setParams] = useSearchParams();
   const openId = params.get('id');
-  // The owner's personal ledger is for the owner only
-  const tab = params.get('tab') === 'ledger' && isOwner() ? 'ledger' : 'committees';
   const [committees, setCommittees] = useState(null);
   const [adding, setAdding] = useState(false);
 
@@ -48,25 +40,10 @@ const CommitteeCollection = () => {
             Daily or monthly qist, every member with an own amount. Separate from the shop cash and the Day Book.
           </p>
         </div>
-        {tab === 'committees' && <div className="page-actions">{newButton}</div>}
+        <div className="page-actions">{newButton}</div>
       </div>
 
-      {isOwner() && (
-      <div className="inline-flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60">
-        {TABS.map(({ id, label, icon: Icon }) => (
-          <button key={id} onClick={() => setParams(id === 'ledger' ? { tab: id } : {})} aria-pressed={tab === id}
-            className={`px-4 py-2 text-xs font-bold rounded-lg flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-              tab === id ? 'bg-[#9B1C1C] text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`}>
-            <Icon /> {label}
-          </button>
-        ))}
-      </div>
-      )}
-
-      {tab === 'ledger' ? (
-        <OwnerLedger />
-      ) : !committees ? (
+      {!committees ? (
         <p className="p-12 text-center text-sm text-slate-500 dark:text-slate-400">Loading committees...</p>
       ) : committees.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">

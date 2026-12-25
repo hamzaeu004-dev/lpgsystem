@@ -17,7 +17,7 @@ import {
   FaUsers,
   FaWallet
 } from 'react-icons/fa';
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useTheme } from '../../context/ThemeContext';
 import { reportsAPI } from '../../features/reports/reportsAPI';
 import { EmptyState, Panel, StatCard, fmt } from '../common/ui';
@@ -268,20 +268,20 @@ const Dashboard = () => {
           {hasChartData ? (
             <div className="h-[280px] -ml-3">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chart} barGap={2} barCategoryGap="22%">
+                <LineChart data={chart} margin={{ top: 8, right: 12 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                   <XAxis dataKey="name" stroke={axisColor} fontSize={11} tickLine={false} axisLine={false} />
                   <YAxis stroke={axisColor} fontSize={11} tickLine={false} axisLine={false} tickFormatter={compact} width={48} />
                   <Tooltip
-                    cursor={{ fill: isDark ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.15)' }}
+                    cursor={{ stroke: axisColor, strokeDasharray: '4 4' }}
                     contentStyle={tooltipStyle}
                     labelStyle={{ color: isDark ? '#e2e8f0' : '#0f172a', fontWeight: 800, marginBottom: 4 }}
                     formatter={(val, name) => [fmt(val), SERIES.find((s) => s.key === name)?.label || name]}
                   />
                   {SERIES.map((s) => (
-                    <Bar key={s.key} dataKey={s.key} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={22} />
+                    <Line key={s.key} type="monotone" dataKey={s.key} stroke={s.color} strokeWidth={2} dot={{ r: 3, strokeWidth: 0, fill: s.color }} activeDot={{ r: 5 }} />
                   ))}
-                </BarChart>
+                </LineChart>
               </ResponsiveContainer>
             </div>
           ) : (

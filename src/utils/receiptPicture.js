@@ -7,6 +7,7 @@ const SCALE = 3; // sharp when the customer zooms in
 // Draw the words of one text node exactly where the browser shows them
 const drawText = (ctx, node, box) => {
   const css = getComputedStyle(node.parentElement);
+  ctx.fillStyle = css.color; // white on the black bar
   ctx.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
   if ('letterSpacing' in ctx) ctx.letterSpacing = css.letterSpacing === 'normal' ? '0px' : css.letterSpacing;
   const range = document.createRange();
@@ -20,22 +21,40 @@ const drawText = (ctx, node, box) => {
   }
 };
 
-// The lines between the parts of the slip are top borders
-const drawLine = (ctx, element, box) => {
+// Black bars (backgrounds), lines and boxes (borders) of the slip
+const drawBox = (ctx, element, box) => {
   const css = getComputedStyle(element);
-  const width = parseFloat(css.borderTopWidth);
-  if (!width || css.borderTopStyle === 'none') return;
-  const rect = element.getBoundingClientRect();
-  const y = rect.top - box.top + width / 2;
-  ctx.lineWidth = width;
-  ctx.setLineDash(css.borderTopStyle === 'dashed' ? [3, 2] : []);
-  ctx.beginPath();
-  ctx.moveTo(rect.left - box.left, y);
-  ctx.lineTo(rect.right - box.left, y);
-  ctx.stroke();
+  const r = element.getBoundingClientRect();
+  const x = r.left - box.left;
+  const y = r.top - box.top;
+
+  if (css.backgroundColor !== 'rgba(0, 0, 0, 0)' && css.backgroundColor !== 'transparent') {
+    ctx.fillStyle = css.backgroundColor;
+    ctx.fillRect(x, y, r.width, r.height);
+  }
+
+  // [side, from x, from y, to x, to y], each line drawn in the middle of its border
+  [
+    ['Top', 0, 0.5, 1, 0.5], ['Bottom', 0, -0.5, 1, -0.5],
+    ['Left', 0.5, 0, 0.5, 1], ['Right', -0.5, 0, -0.5, 1],
+  ].forEach(([side, x1, y1, x2, y2]) => {
+    const width = parseFloat(css[`border${side}Width`]);
+    const style = css[`border${side}Style`];
+    if (!width || style === 'none') return;
+    // 0 / 1 = the edge of the element, +-0.5 = half a line inside it
+    const px = (v) => x + (v === 0.5 ? width / 2 : v === -0.5 ? r.width - width / 2 : v * r.width);
+    const py = (v) => y + (v === 0.5 ? width / 2 : v === -0.5 ? r.height - width / 2 : v * r.height);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = width;
+    ctx.setLineDash(style === 'dashed' ? [3, 2] : []);
+    ctx.beginPath();
+    ctx.moveTo(px(x1), py(y1));
+    ctx.lineTo(px(x2), py(y2));
+    ctx.stroke();
+  });
 };
 
-/** Picture (PNG file) of the slip on the screen. The slip is only black text and lines on white paper. */
+/** Picture (PNG file) of the slip on the screen. The slip is only black and white: text, lines, boxes and bars. */
 export const slipToPicture = async (element, name) => {
   const box = element.getBoundingClientRect();
   const canvas = document.createElement('canvas');
@@ -45,14 +64,12 @@ export const slipToPicture = async (element, name) => {
   ctx.scale(SCALE, SCALE);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, box.width, box.height);
-  ctx.fillStyle = '#000000';
-  ctx.strokeStyle = '#000000';
 
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode;
     if (node.nodeType === Node.TEXT_NODE) drawText(ctx, node, box);
-    else drawLine(ctx, node, box);
+    else drawBox(ctx, node, box);
   }
 
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));

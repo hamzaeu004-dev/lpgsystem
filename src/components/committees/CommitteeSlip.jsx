@@ -1,5 +1,5 @@
 import React from 'react';
-import { BUSINESS_NAME } from '../../utils/constants';
+import { Slip, SlipFoot, SlipHead, Total } from '../common/slipParts';
 import { Divider, Line, dateLabel, methodLabel, money } from '../sales/ReceiptSlip';
 
 /**
@@ -9,13 +9,9 @@ import { Divider, Line, dateLabel, methodLabel, money } from '../sales/ReceiptSl
 const CommitteeSlip = ({ committee, member, payment, payout, id, ref, className = '' }) => {
   const entry = payout || payment;
   return (
-  <div id={id} ref={ref} className={`receipt-slip bg-white text-black w-[302px] px-3 py-4 font-mono text-[11.5px] leading-snug ${className}`}>
-    <div className="text-center text-[17px] font-bold uppercase tracking-wide">{BUSINESS_NAME}</div>
-    <Divider solid />
-    <div className="text-center font-bold tracking-[0.15em]">{payout ? 'COMMITTEE PAYMENT' : 'COMMITTEE RECEIPT'}</div>
-    <Divider solid />
+  <Slip id={id} ref={ref} className={className}>
+    <SlipHead kind={payout ? 'committeeOut' : 'committeeIn'} number={entry.id} />
 
-    <Line label="Receipt No:" value={`${payout ? 'COP' : 'COM'}-${entry.id}`} bold />
     <Line label="Date:" value={dateLabel(payout ? payout.paid_on : payment.payment_date)} />
     <Line label="Committee:" value={committee.name} />
     <Line label="Member:" value={member.name} />
@@ -23,7 +19,7 @@ const CommitteeSlip = ({ committee, member, payment, payout, id, ref, className 
 
     <Divider />
     {payout?.round && <Line label="Committee No:" value={payout.round} />}
-    <Line label={payout ? 'GIVEN' : 'RECEIVED'} value={money(entry.amount)} bold big />
+    <Total label={payout ? 'GIVEN' : 'RECEIVED'} value={money(entry.amount)} />
     <Line label="Paid by:" value={methodLabel(entry.payment_method)} />
     {entry.note && <div className="mt-1">Note: {entry.note}</div>}
 
@@ -34,13 +30,9 @@ const CommitteeSlip = ({ committee, member, payment, payout, id, ref, className 
     {payout && <Line label="Total committee given" value={money(member.given)} />}
     {payout && <Line label="Committee left to give" value={money(member.to_give)} bold />}
 
-    <Divider solid />
-    <div className="text-center">
-      <div className="font-bold">Thank you!</div>
-      <div className="text-[10px] mt-0.5">Please keep this receipt for your record.</div>
-    </div>
+    <SlipFoot />
     {payout && <div className="mt-8 border-t border-black pt-1 text-center text-[10px]">Member signature</div>}
-  </div>
+  </Slip>
   );
 };
 

@@ -637,6 +637,14 @@ aside a.bg-\[\#9B1C1C\] span.bg-white {
   color-scheme: light;
 }
 
+/* The black bar with the receipt title (stronger than the all-white rule above) */
+.receipt-slip.receipt-slip.receipt-slip .slip-bar {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
 .dark #thermal-receipt-printable h1,
 .dark #thermal-receipt-printable h2,
 .dark #thermal-receipt-printable h3,

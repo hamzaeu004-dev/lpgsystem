@@ -19,7 +19,7 @@ const outlineBtn = 'flex items-center gap-2 px-4 py-2.5 rounded-xl border text-s
 const details = (e) => {
   const parts = [];
   if (e.kind === 'fuel') {
-    parts.push(`${Number(e.litres)} litres`);
+    if (e.litres !== null) parts.push(`${Number(e.litres)} litres`);
     if (e.meter_reading !== null) parts.push(`meter ${Number(e.meter_reading).toLocaleString('en-US')} km`);
   }
   if (e.title) parts.push(e.title);
@@ -30,9 +30,9 @@ const details = (e) => {
 };
 
 const TABS = [
-  { id: 'ledger', label: 'Ledger' },
-  { id: 'earnings', label: 'Earnings' },
+  { id: 'trips', label: 'Trips' },
   { id: 'expenses', label: 'Expenses' },
+  { id: 'ledger', label: 'Ledger' },
 ];
 
 /** One vehicle: what it earned and cost, its ledger, earnings, expenses and documents */
@@ -40,7 +40,7 @@ const VehicleDetail = ({ id, onBack }) => {
   const [vehicle, setVehicle] = useState(null);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [tab, setTab] = useState('ledger');
+  const [tab, setTab] = useState('trips');
   const [adding, setAdding] = useState(false);          // new earning
   const [expenseForm, setExpenseForm] = useState(null); // { expense } ('expense' null = new)
   const [kindFilter, setKindFilter] = useState('');
@@ -114,7 +114,7 @@ const VehicleDetail = ({ id, onBack }) => {
         <div className="page-actions">
           {canAdd && (
             <button onClick={() => setAdding(true)} className="btn-primary flex items-center gap-2 text-sm cursor-pointer whitespace-nowrap">
-              <FaPlus size={12} /> Add Earning
+              <FaPlus size={12} /> Add Trip
             </button>
           )}
           {canAdd && (
@@ -183,8 +183,8 @@ const VehicleDetail = ({ id, onBack }) => {
       </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto !mt-3">
-        {tab === 'ledger' && <VehicleLedger vehicle={vehicle} />}
-        {tab === 'earnings' && <VehicleEarnings vehicle={vehicle} onChanged={load} />}
+        {tab === 'ledger' && <VehicleLedger vehicle={vehicle} onChanged={load} />}
+        {tab === 'trips' && <VehicleEarnings vehicle={vehicle} onChanged={load} />}
         {tab === 'expenses' && (
         <>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800">
@@ -221,12 +221,14 @@ const VehicleDetail = ({ id, onBack }) => {
                   <td className={tdClass}><Badge tone={kindInfo(e.kind).tone}>{kindInfo(e.kind).label}</Badge></td>
                   <td className={`${tdClass} !whitespace-normal`}>
                     {details(e)}
+                    {e.vehicle_income_id && <span className="ml-2"><Badge tone="slate">Trip</Badge></span>}
                     {e.note && <p className="text-xs text-slate-400">{e.note}</p>}
                   </td>
                   <td className={`${tdClass} text-right font-bold whitespace-nowrap`}>{fmt(e.amount)}</td>
                   <td className={tdClass}>
                     <div className="flex items-center justify-end gap-1.5">
-                      {can('vehicles.update') && (
+                      {/* A trip expense is changed from its trip */}
+                      {can('vehicles.update') && !e.vehicle_income_id && (
                         <button onClick={() => setExpenseForm({ expense: e })} title="Edit" aria-label="Edit expense"
                           className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                           <FaEdit size={12} />

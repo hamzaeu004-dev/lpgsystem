@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
-import { FaHandHoldingUsd } from 'react-icons/fa';
+import { FaPlus, FaTimes, FaTruck } from 'react-icons/fa';
 import { Field, Modal, fmt, inputCls } from '../common/ui';
 import { FormButtons } from '../common/FormParts';
 import { vehicleAPI } from '../../features/vehicles/vehicleAPI';
@@ -9,7 +9,13 @@ import MoneyFields from './MoneyFields';
 
 const today = () => format(new Date(), 'yyyy-MM-dd');
 
-/** New job of a vehicle (with the money received now), or edit its details */
+const TRIP_KINDS = [
+  { value: 'fuel', label: 'Petrol / Diesel' },
+  { value: 'repair', label: 'Repair' },
+  { value: 'other', label: 'Other (toll, food...)' },
+];
+
+/** One trip of a vehicle: what it earns, what was spent on it and the money received */
 const VehicleIncomeForm = ({ vehicle, income = null, onClose, onSaved }) => {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -23,6 +29,14 @@ const VehicleIncomeForm = ({ vehicle, income = null, onClose, onSaved }) => {
     branch_id: '',
     payment_method: 'cash',
   });
+  // Expenses of this trip. A saved one has an id, a new one only a key.
+  const [rows, setRows] = useState(() => (vehicle.expenses || [])
+    .filter((x) => income && x.vehicle_income_id === income.id)
+    .map((x) => ({ key: x.id, id: x.id, kind: x.kind, amount: Number(x.amount), title: x.title || '', litres: x.litres ? Number(x.litres) : '' })));
+  const addRow = (kind) => setRows((list) => [...list, { key: `n${Date.now()}${list.length}`, kind, amount: '', title: '', litres: '' }]);
+  const setRow = (key, field, value) => setRows((list) => list.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
+  const spent = rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const hasNewRow = rows.some((r) => !r.id);
   const set = useCallback((key, value) => setForm((f) => ({ ...f, [key]: value })), []);
   const received = Number(form.received) || 0;
   const udhaar = (Number(form.total_amount) || 0) - received;
@@ -36,7 +50,10 @@ const VehicleIncomeForm = ({ vehicle, income = null, onClose, onSaved }) => {
       title: form.title.trim() || null,
       total_amount: Number(form.total_amount),
       note: form.note.trim() || null,
-      ...(!income && received > 0 ? { received, branch_id: form.branch_id, payment_method: form.payment_method } : {}),
+      ...(!income && received > 0 ? { received } : {}),
+      // The drawer is needed when money comes in or a new expense goes out
+      ...((!income && received > 0) || hasNewRow ? { branch_id: form.branch_id, payment_method: form.payment_method } : {}),
+      expenses: rows.map((r) => ({ id: r.id || null, kind: r.kind, amount: Number(r.amount), title: r.title.trim() || null, litres: r.litres || null })),
     };
     setSaving(true);
     try {
@@ -49,7 +66,7 @@ const VehicleIncomeForm = ({ vehicle, income = null, onClose, onSaved }) => {
   };
 
   return (
-    <Modal title={income ? 'Edit Earning' : 'Add Earning'} subtitle={`${vehicle.name} · ${vehicle.plate_number}`} icon={FaHandHoldingUsd} onClose={onClose}>
+    <Modal title={income ? 'Edit Trip' : 'Add Trip'} subtitle={`${vehicle.name} · ${vehicle.plate_number}`} icon={FaTruck} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <Field label="Party name" required>
@@ -59,11 +76,11 @@ const VehicleIncomeForm = ({ vehicle, income = null, onClose, onSaved }) => {
             <input type="text" maxLength={30} placeholder="03001234567" value={form.party_phone} onChange={(e) => set('party_phone', e.target.value)} className={inputCls} />
           </Field>
         </div>
-        <Field label="Work">
-          <input type="text" maxLength={255} placeholder="e.g. Trip to Multan, one day rent" value={form.title} onChange={(e) => set('title', e.target.value)} className={inputCls} />
+        <Field label="Trip (from - to / work)">
+          <input type="text" maxLength={255} placeholder="e.g. Lahore to Multan" value={form.title} onChange={(e) => set('title', e.target.value)} className={inputCls} />
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Total (Rs)" required>
+          <Field label="Trip earning (Rs)" required>
             <input type="number" required min="1" step="1" inputMode="numeric" value={form.total_amount} onChange={(e) => set('total_amount', e.target.value)} className={`${inputCls} font-bold`} />
           </Field>
           <Field label="Date" required>
@@ -79,14 +96,45 @@ const VehicleIncomeForm = ({ vehicle, income = null, onClose, onSaved }) => {
             <p className={`!mt-1.5 text-xs font-bold ${udhaar > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
               Udhaar: {fmt(Math.max(0, udhaar))}
             </p>
-            {received > 0 && <MoneyFields branchId={form.branch_id} method={form.payment_method} onChange={set} />}
           </>
         )}
+
+        <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-3">
+          <p className="text-xs font-black text-slate-700 dark:text-slate-200">Trip expenses</p>
+          {rows.map((r) => (
+            <div key={r.key} className="flex items-center gap-2">
+              <select value={r.kind} onChange={(e) => setRow(r.key, 'kind', e.target.value)} aria-label="Expense kind" className={`${inputCls} !w-32 shrink-0 cursor-pointer`}>
+                {TRIP_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+              </select>
+              <input type="number" required min="1" step="1" inputMode="numeric" placeholder="Rs" aria-label="Expense amount" value={r.amount} onChange={(e) => setRow(r.key, 'amount', e.target.value)} className={`${inputCls} !w-24 shrink-0 font-bold`} />
+              {r.kind === 'fuel' ? (
+                <input type="number" min="0.01" step="0.01" placeholder="Litres" aria-label="Litres" value={r.litres} onChange={(e) => setRow(r.key, 'litres', e.target.value)} className={`${inputCls} !w-0 flex-1 min-w-0`} />
+              ) : (
+                <input type="text" maxLength={100} placeholder="Detail" aria-label="Expense detail" value={r.title} onChange={(e) => setRow(r.key, 'title', e.target.value)} className={`${inputCls} !w-0 flex-1 min-w-0`} />
+              )}
+              <button type="button" onClick={() => setRows((list) => list.filter((x) => x.key !== r.key))} title="Remove" aria-label="Remove expense" className="p-1.5 shrink-0 text-rose-600 cursor-pointer"><FaTimes /></button>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            {TRIP_KINDS.map((k) => (
+              <button key={k.value} type="button" onClick={() => addRow(k.value)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold cursor-pointer">
+                <FaPlus size={9} /> {k.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+            Expense {fmt(spent)} · <span className={(Number(form.total_amount) || 0) < spent ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
+              {(Number(form.total_amount) || 0) < spent ? 'Loss' : 'Profit'} {fmt(Math.abs((Number(form.total_amount) || 0) - spent))}
+            </span>
+          </p>
+        </div>
+
+        {((!income && received > 0) || hasNewRow) && <MoneyFields branchId={form.branch_id} method={form.payment_method} onChange={set} />}
 
         <Field label="Note (optional)">
           <input type="text" maxLength={255} value={form.note} onChange={(e) => set('note', e.target.value)} className={inputCls} />
         </Field>
-        <FormButtons onCancel={onClose} saving={saving} label={income ? 'Save Changes' : 'Save Earning'} />
+        <FormButtons onCancel={onClose} saving={saving} label={income ? 'Save Changes' : 'Save Trip'} />
       </form>
     </Modal>
   );

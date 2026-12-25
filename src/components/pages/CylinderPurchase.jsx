@@ -415,7 +415,7 @@ const CylinderPurchase = () => {
             render: (props) => <PurchaseSlip kind="cylinder" showPrice={canPrice} purchase={purchases.find((p) => p.id === slipId) || null} {...props} />,
           }}
           customer={slipPurchase?.supplier?.phone ? slipPurchase.supplier : null}
-          text={slipPurchase ? purchaseMessage({ purchase: slipPurchase, showPrice: canPrice }) : ''}
+          text={slipPurchase ? purchaseMessage({ purchase: slipPurchase, showPrice: canPrice, kind: 'purchaseCylinder' }) : ''}
           onClose={() => setSlipId(null)}
         />
       )}

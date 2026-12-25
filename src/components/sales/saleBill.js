@@ -30,7 +30,9 @@ const serviceLines = (s) =>
  * One bill in the same shape for every kind of sale (used by the receipt and the customer message).
  * type: 'cylinder' | 'gas' | 'product'
  */
-export const loadSaleBill = async (type, saleId) => {
+export const loadSaleBill = async (type, saleId) => ({ ...(await readBill(type, saleId)), type });
+
+const readBill = async (type, saleId) => {
   const api = { gas: gasSaleAPI, product: productSaleAPI }[type] || cylinderSaleAPI;
   const d = (await api.getById(saleId)).data;
 

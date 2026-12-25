@@ -1,5 +1,6 @@
 import { formatCurrency } from './helpers';
 import { BUSINESS_NAME } from './constants';
+import { receiptNo } from '../components/common/slipParts';
 
 // The app only opens WhatsApp / SMS with the text ready; the user presses Send there. Nothing is sent from the server.
 
@@ -23,10 +24,10 @@ const signature = (branch) => `Thank you,\n${BUSINESS_NAME}${branch ? ` (${branc
 const lines = (...list) => list.filter(Boolean).join('\n');
 
 /** bill: what loadSaleBill returns */
-export const billMessage = ({ sale, items, paid, balance, pendingEmpties }) =>
+export const billMessage = ({ type, sale, items, paid, balance, pendingEmpties }) =>
   lines(
     `Dear ${sale.customer.name},`,
-    `Bill ${sale.invoice_number} (${sale.sale_date})`,
+    `Bill ${receiptNo(type, sale.invoice_number)} (${sale.sale_date})`,
     // "2 x 15kg Cylinder", but "5kg LPG Gas"
     ...items.map((i) => `${i.qty}${String(i.qty).endsWith('kg') ? '' : ' x'} ${i.name}: ${money(i.total)}`),
     Number(sale.discount) > 0 && `Discount: ${money(sale.discount)}`,
@@ -65,11 +66,11 @@ export const committeePaymentMessage = ({ committee, member, paid, date }) =>
   );
 
 /** Purchase from a supplier. purchase: as in the purchase list; showPrice: false hides the amounts */
-export const purchaseMessage = ({ purchase, showPrice }) => {
+export const purchaseMessage = ({ purchase, showPrice, kind }) => {
   const priced = showPrice && purchase.status !== 'pending_price';
   return lines(
     `Dear ${purchase.supplier?.name || 'Sir'},`,
-    `Purchase invoice ${purchase.invoice_number} (${purchase.purchase_date}).`,
+    `Purchase invoice ${receiptNo(kind, purchase.invoice_number)} (${purchase.purchase_date}).`,
     `Total gas: ${Number(purchase.total_kg).toFixed(2)} kg`,
     priced && `Bill: ${money(purchase.total_amount)}`,
     priced && `Paid: ${money(purchase.paid_amount)}`,

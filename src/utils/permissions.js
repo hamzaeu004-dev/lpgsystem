@@ -39,6 +39,8 @@ export const PAGE_PERMISSIONS = [
   { path: '/cash', perm: 'cash-entries.view' },
   { path: '/shops', perm: 'branches.view' },
   { path: '/committee-collection', perm: 'committees.view' },
+  { path: '/owner-ledger', perm: 'owner' },
+  { path: '/payroll', perm: 'payroll.view' },
   { path: '/vehicles', perm: 'vehicles.view' },
   { path: '/assets', perm: 'assets.view' },
   { path: '/reports', perm: 'reports.view' },

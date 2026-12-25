@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { FaBook } from 'react-icons/fa';
+import { FaBook, FaTrash } from 'react-icons/fa';
+import toast from 'react-hot-toast';
 import CardTable from '../common/CardTable';
 import ExcelButton from '../common/ExcelButton';
 import { EmptyState, fmt, toolbarInputCls } from '../common/ui';
 import { downloadExcel, xNum, xText, fileDate } from '../../utils/excel';
-import { dayLabel, kindInfo } from '../../features/vehicles/vehicleAPI';
+import { can } from '../../utils/permissions';
+import { dayLabel, kindInfo, vehicleAPI } from '../../features/vehicles/vehicleAPI';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -12,17 +14,29 @@ const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
 /** Cash in (money received for jobs) and cash out (expenses), oldest first */
 const ledgerRows = (vehicle) => [
   ...vehicle.incomes.flatMap((i) => i.receipts.map((r) => ({
-    key: `r${r.id}`, date: r.payment_date, at: r.created_at, in: Number(r.amount), out: 0,
+    key: `r${r.id}`, id: r.id, date: r.payment_date, at: r.created_at, in: Number(r.amount), out: 0,
     text: [i.party_name, i.title, r.note].filter(Boolean).join(' · '), branch: r.branch?.name,
   }))),
   ...vehicle.expenses.map((e) => ({
-    key: `e${e.id}`, date: e.expense_date, at: e.created_at, in: 0, out: Number(e.amount),
+    key: `e${e.id}`, id: e.id, date: e.expense_date, at: e.created_at, in: 0, out: Number(e.amount),
     text: [kindInfo(e.kind).label, e.title, e.vendor].filter(Boolean).join(' · '), branch: e.branch?.name,
   })),
 ].sort((a, b) => a.date.localeCompare(b.date) || String(a.at).localeCompare(String(b.at)));
 
-const VehicleLedger = ({ vehicle }) => {
+const VehicleLedger = ({ vehicle, onChanged }) => {
   const [month, setMonth] = useState('');
+
+  // A wrong entry: money received is removed from its job, money spent from the expenses
+  const remove = async (r) => {
+    const what = r.in ? `received money of ${fmt(r.in)}` : `expense of ${fmt(r.out)}`;
+    if (!window.confirm(`Delete this ${what}? This cannot be undone.`)) return;
+    try {
+      toast.success((await (r.in ? vehicleAPI.deleteReceipt(r.id) : vehicleAPI.deleteExpense(r.id))).message);
+      onChanged();
+    } catch {
+      // shown by interceptor
+    }
+  };
 
   const { opening, rows, totalIn, totalOut } = useMemo(() => {
     const all = ledgerRows(vehicle);
@@ -77,6 +91,7 @@ const VehicleLedger = ({ vehicle }) => {
               <th className={`${thClass} text-right`}>Cash in</th>
               <th className={`${thClass} text-right`}>Cash out</th>
               <th className={`${thClass} text-right`}>Balance</th>
+              {can('vehicles.delete') && <th className={`${thClass} text-right`}>Delete</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -90,6 +105,14 @@ const VehicleLedger = ({ vehicle }) => {
                 <td className={`${tdClass} text-right whitespace-nowrap font-bold text-emerald-600 dark:text-emerald-400`}>{r.in ? fmt(r.in) : '-'}</td>
                 <td className={`${tdClass} text-right whitespace-nowrap font-bold text-rose-600 dark:text-rose-400`}>{r.out ? fmt(r.out) : '-'}</td>
                 <td className={`${tdClass} text-right whitespace-nowrap font-black ${money(r.balance)}`}>{fmt(r.balance)}</td>
+                {can('vehicles.delete') && (
+                  <td className={`${tdClass} text-right`}>
+                    <button type="button" onClick={() => remove(r)} title="Delete this entry" aria-label="Delete this entry"
+                      className="p-2 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
+                      <FaTrash size={12} />
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

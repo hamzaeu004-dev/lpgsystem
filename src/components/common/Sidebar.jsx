@@ -24,7 +24,9 @@ import {
   FaTruck,
   FaTruckPickup, FaBuilding,
   FaBoxOpen,
-  FaUserShield
+  FaUserShield,
+  FaBook,
+  FaUserTie
 } from 'react-icons/fa';
 import { canOpen } from '../../utils/permissions';
 
@@ -71,6 +73,8 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
     // Setup, other and reports
     { path: '/shops', label: 'Branches', icon: <FaStore /> },
     { path: '/committee-collection', label: 'Committee', icon: <FaHandHoldingUsd /> },
+    { path: '/owner-ledger', label: 'Owner Ledger', icon: <FaBook /> },
+    { path: '/payroll', label: 'Payroll', icon: <FaUserTie /> },
     { path: '/vehicles', label: 'Vehicles', icon: <FaTruckPickup /> },
     { path: '/assets', label: 'Assets', icon: <FaBuilding /> },
     { path: '/reports', label: 'Reports', icon: <FaChartPie /> },

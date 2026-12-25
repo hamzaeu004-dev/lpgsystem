@@ -37,6 +37,8 @@ const MilkReport = page(() => import('./components/milk/MilkReport'));
 const Expense = page(() => import('./components/pages/Expense'));
 const CashEntries = page(() => import('./components/pages/CashEntries'));
 const CommitteeCollection = page(() => import('./components/pages/CommitteeCollection'));
+const OwnerLedgerPage = page(() => import('./components/pages/OwnerLedgerPage'));
+const Payroll = page(() => import('./components/pages/Payroll'));
 const Vehicles = page(() => import('./components/pages/Vehicles'));
 const Assets = page(() => import('./components/pages/Assets'));
 const Customers = page(() => import('./components/pages/Customers'));
@@ -115,6 +117,8 @@ function App() {
           <Route path="expense" element={<Expense />} />
           <Route path="cash" element={<CashEntries />} />
           <Route path="committee-collection" element={<CommitteeCollection />} />
+          <Route path="owner-ledger" element={<OwnerLedgerPage />} />
+          <Route path="payroll" element={<Payroll />} />
           <Route path="vehicles" element={<Vehicles />} />
           <Route path="assets" element={<Assets />} />
           <Route path="suppliers" element={<Suppliers />} />
