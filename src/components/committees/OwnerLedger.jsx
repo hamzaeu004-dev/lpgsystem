@@ -6,7 +6,7 @@ import {
 import toast from 'react-hot-toast';
 import CardTable from '../common/CardTable';
 import ReceiptWindow from '../common/ReceiptWindow';
-import OwnerSlip, { ENTRY_TYPES } from './OwnerSlip';
+import OwnerSlip, { ENTRY_TYPES, standing } from './OwnerSlip';
 import { ownerEntryMessage } from '../../utils/messages';
 import { ownerLedgerAPI } from '../../features/ownerLedgerAPI';
 import {
@@ -33,7 +33,7 @@ const ledgerOf = (party, history) => {
   return [first, ...mine].map((row) => {
     if (ENTRY_TYPES[row.txnType].adds) total += row.amount;
     else settled += row.amount;
-    return { ...row, total, settled, balance: Math.max(0, total - settled) };
+    return { ...row, total, settled, balance: Math.round((total - settled) * 100) / 100 };
   });
 };
 
@@ -131,9 +131,7 @@ const OwnerLedger = () => {
       toast.success(res.message);
       setIsOwnerModalOpen(false);
       setOwnerPartyForm({ name: '', phone: '', type: 'Borrowed', amount: '', date: todayStr, notes: '' });
-      const data = await load();
-      const party = data.parties.find((p) => p.id === uid);
-      if (party) setReceipt({ party, entry: ledgerOf(party, [])[0] });
+      await load();
     } catch {
       // shown by interceptor, the form stays open
     } finally {
@@ -151,12 +149,6 @@ const OwnerLedger = () => {
     const amountNum = parseFloat(ownerTxnForm.amount);
     const borrowed = selectedOwnerParty.type === 'Borrowed';
     const more = txnKind === 'more';
-    const left = Math.max(0, selectedOwnerParty.initialAmount - selectedOwnerParty.totalReturned);
-
-    if (!more && amountNum > left) {
-      toast.error(`Only ${fmt(left)} is left. Use "${borrowed ? 'Take More' : 'Give More'}" for new money.`);
-      return;
-    }
 
     // New money can be taken or given while the old amount is still pending: it is added to the same ledger
     let txnType = borrowed ? 'Pay_Back' : 'Receive_Back';
@@ -193,10 +185,8 @@ const OwnerLedger = () => {
       setIsOwnerTxnModalOpen(false);
       setSelectedOwnerParty(null);
       setOwnerTxnForm({ amount: '', date: todayStr, paymentMode: 'Cash', notes: '' });
-      const data = await load();
-      const party = data.parties.find((p) => p.id === partyId);
-      // The receipt opens at once
-      if (party) setReceipt({ party, entry: ledgerOf(party, data.history).at(-1) });
+      // The receipt is opened only when asked for, from the ledger history
+      await load();
     } catch {
       // shown by interceptor, the form stays open
     } finally {
@@ -223,6 +213,11 @@ const OwnerLedger = () => {
     }
   };
 
+  // Counted record by record, so one person's advance does not reduce what is owed to another
+  const owedBy = (type, sign) => ownerParties
+    .filter((p) => p.type === type)
+    .reduce((sum, p) => sum + Math.max(0, sign * (p.initialAmount - p.totalReturned)), 0);
+
   const totalBorrowedInitial = ownerParties
     .filter((p) => p.type === 'Borrowed')
     .reduce((sum, p) => sum + p.initialAmount, 0);
@@ -231,7 +226,7 @@ const OwnerLedger = () => {
     .filter((p) => p.type === 'Borrowed')
     .reduce((sum, p) => sum + p.totalReturned, 0);
 
-  const totalPayableRemaining = Math.max(0, totalBorrowedInitial - totalBorrowedReturned);
+  const totalPayableRemaining = owedBy('Borrowed', 1) + owedBy('Lent', -1);
 
   const totalLentInitial = ownerParties
     .filter((p) => p.type === 'Lent')
@@ -241,7 +236,7 @@ const OwnerLedger = () => {
     .filter((p) => p.type === 'Lent')
     .reduce((sum, p) => sum + p.totalReturned, 0);
 
-  const totalReceivableRemaining = Math.max(0, totalLentInitial - totalLentReturned);
+  const totalReceivableRemaining = owedBy('Lent', 1) + owedBy('Borrowed', -1);
 
   const displayedOwnerParties = ownerParties.filter((p) => {
     const matchSearch =
@@ -324,6 +319,7 @@ const OwnerLedger = () => {
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                   {displayedOwnerParties.map((p) => {
                     const remaining = Math.max(0, p.initialAmount - p.totalReturned);
+                    const now = standing(p.type, p.initialAmount - p.totalReturned);
                     const isBorrowed = p.type === 'Borrowed';
                     const cleared = p.status === 'Cleared';
 
@@ -363,32 +359,30 @@ const OwnerLedger = () => {
                           <Progress value={p.totalReturned} max={p.initialAmount} tone={cleared ? 'emerald' : isBorrowed ? 'amber' : 'blue'} />
                         </td>
                         <td className={`${tdCls} text-right`}>
-                          {cleared || remaining === 0 ? (
+                          {!now.amount ? (
                             <Badge tone="emerald" icon={FaCheckCircle}>Cleared</Badge>
                           ) : (
                             <>
-                              <p className={`font-black tabular-nums ${isBorrowed ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                                {fmt(remaining)}
+                              <p className={`font-black tabular-nums ${now.advance ? 'text-blue-600 dark:text-blue-400' : isBorrowed ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                                {fmt(now.amount)}
                               </p>
-                              <p className="text-[10px] text-slate-400 font-semibold mt-0.5">{isBorrowed ? 'To pay' : 'To receive'}</p>
+                              <p className="text-[10px] text-slate-400 font-semibold mt-0.5">{now.short}</p>
                             </>
                           )}
                         </td>
                         <td className={`${tdCls} text-right`}>
                           <div className="inline-flex items-center gap-1.5">
-                            {!cleared && (
-                              <button
-                                onClick={() => {
-                                  setTxnKind('settle');
-                                  setSelectedOwnerParty(p);
-                                  setOwnerTxnForm({ amount: remaining.toString(), date: todayStr, paymentMode: 'Cash', notes: '' });
-                                  setIsOwnerTxnModalOpen(true);
-                                }}
-                                className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800 text-xs cursor-pointer"
-                              >
-                                {isBorrowed ? 'Pay Back' : 'Receive'}
-                              </button>
-                            )}
+                            <button
+                              onClick={() => {
+                                setTxnKind('settle');
+                                setSelectedOwnerParty(p);
+                                setOwnerTxnForm({ amount: remaining ? remaining.toString() : '', date: todayStr, paymentMode: 'Cash', notes: '' });
+                                setIsOwnerTxnModalOpen(true);
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800 text-xs cursor-pointer"
+                            >
+                              {isBorrowed ? 'Pay Back' : 'Receive'}
+                            </button>
                             <button
                               onClick={() => {
                                 setTxnKind('more');
@@ -527,7 +521,8 @@ const OwnerLedger = () => {
               {[
                 ['Amount', fmt(selectedOwnerParty.initialAmount), 'text-slate-900 dark:text-white'],
                 ['Settled', fmt(selectedOwnerParty.totalReturned), 'text-emerald-600 dark:text-emerald-400'],
-                ['Balance', fmt(Math.max(0, selectedOwnerParty.initialAmount - selectedOwnerParty.totalReturned)), 'text-rose-600 dark:text-rose-400']
+                [standing(selectedOwnerParty.type, selectedOwnerParty.initialAmount - selectedOwnerParty.totalReturned).advance ? 'Advance' : 'Balance',
+                  fmt(standing(selectedOwnerParty.type, selectedOwnerParty.initialAmount - selectedOwnerParty.totalReturned).amount), 'text-rose-600 dark:text-rose-400']
               ].map(([k, v, cls]) => (
                 <div key={k} className="px-2 py-2.5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{k}</p>
@@ -556,6 +551,13 @@ const OwnerLedger = () => {
               />
             </Field>
 
+            {txnKind === 'settle' && Number(ownerTxnForm.amount) > Math.max(0, selectedOwnerParty.initialAmount - selectedOwnerParty.totalReturned) && (
+              <p role="alert" className="!mt-1.5 px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-xs font-bold text-blue-700 dark:text-blue-300">
+                {fmt(Number(ownerTxnForm.amount) - Math.max(0, selectedOwnerParty.initialAmount - selectedOwnerParty.totalReturned))} extra will be saved as advance:{' '}
+                {selectedOwnerParty.type === 'Borrowed' ? `${selectedOwnerParty.name} will have to give it back.` : `you will have to give it back to ${selectedOwnerParty.name}.`}
+              </p>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Date">
                 <input type="date" value={ownerTxnForm.date} onChange={(e) => setOwnerTxnForm({ ...ownerTxnForm, date: e.target.value })} className={inputCls} />
@@ -580,7 +582,7 @@ const OwnerLedger = () => {
               />
             </Field>
 
-            <ModalActions onCancel={closeOwnerTxnModal} submitLabel="Save and Get Receipt" />
+            <ModalActions onCancel={closeOwnerTxnModal} submitLabel="Save" />
           </form>
         </Modal>
       )}
@@ -599,7 +601,8 @@ const OwnerLedger = () => {
             {[
               ['Amount', fmt(selectedPartyHistory.initialAmount), 'text-slate-900 dark:text-white'],
               ['Settled', fmt(selectedPartyHistory.totalReturned), 'text-emerald-600 dark:text-emerald-400'],
-              ['Balance', fmt(Math.max(0, selectedPartyHistory.initialAmount - selectedPartyHistory.totalReturned)), 'text-rose-600 dark:text-rose-400']
+              [standing(selectedPartyHistory.type, selectedPartyHistory.initialAmount - selectedPartyHistory.totalReturned).advance ? 'Advance' : 'Balance',
+                fmt(standing(selectedPartyHistory.type, selectedPartyHistory.initialAmount - selectedPartyHistory.totalReturned).amount), 'text-rose-600 dark:text-rose-400']
             ].map(([k, v, cls]) => (
               <div key={k} className="px-2 py-3">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{k}</p>
@@ -633,7 +636,7 @@ const OwnerLedger = () => {
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{h.paymentMode || '-'}</td>
                       <td className={`px-3 py-2.5 text-right font-black whitespace-nowrap tabular-nums ${ENTRY_TYPES[h.txnType].adds ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{fmt(h.amount)}</td>
-                      <td className="px-3 py-2.5 text-right font-black whitespace-nowrap tabular-nums">{fmt(h.balance)}</td>
+                      <td className="px-3 py-2.5 text-right font-black whitespace-nowrap tabular-nums">{h.balance < 0 ? `${fmt(-h.balance)} adv.` : fmt(h.balance)}</td>
                       <td className="px-3 py-2.5 text-slate-500">{h.notes}</td>
                       <td className="px-3 py-2.5">
                         <button type="button" onClick={() => setReceipt({ party: selectedPartyHistory, entry: h })} title="See, print or send the receipt" aria-label="Receipt"

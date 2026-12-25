@@ -2,9 +2,9 @@ import React, { useCallback, useState } from 'react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { FaWallet } from 'react-icons/fa';
-import { Field, Modal, inputCls } from '../common/ui';
+import { Field, Modal, fmt, inputCls } from '../common/ui';
 import { FormButtons } from '../common/FormParts';
-import { EXPENSE_KINDS, vehicleAPI } from '../../features/vehicles/vehicleAPI';
+import { EXPENSE_KINDS, dayLabel, vehicleAPI } from '../../features/vehicles/vehicleAPI';
 import MoneyFields from './MoneyFields';
 
 const today = () => format(new Date(), 'yyyy-MM-dd');
@@ -25,9 +25,12 @@ const VehicleExpenseForm = ({ vehicle, expense = null, onClose, onSaved }) => {
     note: expense?.note || '',
     branch_id: expense?.branch_id ? String(expense.branch_id) : '',
     payment_method: expense?.payment_method || 'cash',
+    // A new expense goes to the newest trip unless another one is chosen
+    vehicle_income_id: String((expense ? expense.vehicle_income_id : vehicle.incomes?.[0]?.id) || ''),
   });
   const set = useCallback((key, value) => setForm((f) => ({ ...f, [key]: value })), []);
   const { kind } = form;
+  const forTrip = !['document', 'salary'].includes(kind);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -44,6 +47,7 @@ const VehicleExpenseForm = ({ vehicle, expense = null, onClose, onSaved }) => {
       note: form.note.trim() || null,
       branch_id: form.branch_id || null,
       payment_method: form.payment_method,
+      vehicle_income_id: forTrip && form.vehicle_income_id ? Number(form.vehicle_income_id) : null,
     };
     setSaving(true);
     try {
@@ -63,6 +67,17 @@ const VehicleExpenseForm = ({ vehicle, expense = null, onClose, onSaved }) => {
             {EXPENSE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
           </select>
         </Field>
+
+        {forTrip && vehicle.incomes?.length > 0 && (
+          <Field label="Which trip">
+            <select value={form.vehicle_income_id} onChange={(e) => set('vehicle_income_id', e.target.value)} className={`${inputCls} cursor-pointer`}>
+              <option value="">Not for one trip</option>
+              {vehicle.incomes.map((i) => (
+                <option key={i.id} value={i.id}>{[dayLabel(i.income_date), i.party_name, i.title, fmt(i.total_amount)].filter(Boolean).join(' · ')}</option>
+              ))}
+            </select>
+          </Field>
+        )}
 
         <div className="grid grid-cols-2 gap-4">
           <Field label="Amount (Rs)" required>

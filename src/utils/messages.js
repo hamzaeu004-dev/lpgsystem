@@ -84,9 +84,10 @@ export const ownerEntryMessage = ({ party, text, entry }) =>
   lines(
     `Dear ${party.name},`,
     `${text} ${money(entry.amount)} (${entry.date}).`,
-    entry.balance > 0
-      ? `${party.type === 'Borrowed' ? 'Still to pay' : 'Still to receive'}: ${money(entry.balance)}`
-      : 'Account is clear.',
+    // Below zero = an advance
+    entry.balance === 0
+      ? 'Account is clear.'
+      : `${entry.balance < 0 ? 'Advance' : party.type === 'Borrowed' ? 'Still to pay' : 'Still to receive'}: ${money(Math.abs(entry.balance))}`,
     signature()
   );
 

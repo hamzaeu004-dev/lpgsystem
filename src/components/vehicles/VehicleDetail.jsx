@@ -10,6 +10,7 @@ import VehicleExpenseForm from './VehicleExpenseForm';
 import VehicleIncomeForm from './VehicleIncomeForm';
 import VehicleLedger from './VehicleLedger';
 import VehicleForm from './VehicleForm';
+import { PERIODS, inRange, rangeOf, totalsOf } from './period';
 
 const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
@@ -44,7 +45,11 @@ const VehicleDetail = ({ id, onBack }) => {
   const [adding, setAdding] = useState(false);          // new earning
   const [expenseForm, setExpenseForm] = useState(null); // { expense } ('expense' null = new)
   const [kindFilter, setKindFilter] = useState('');
-  const [monthFilter, setMonthFilter] = useState('');
+  const [period, setPeriod] = useState('all'); // one date filter for the whole page
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const range = useMemo(() => rangeOf(period, from, to), [period, from, to]);
+  const filtered = Boolean(range.from || range.to);
 
   const load = useCallback(() => vehicleAPI.getById(id)
     .then((res) => setVehicle(res.data))
@@ -53,9 +58,9 @@ const VehicleDetail = ({ id, onBack }) => {
     load();
   }, [load]);
 
-  const shown = useMemo(() => (vehicle?.expenses || []).filter((e) => (
-    (!kindFilter || e.kind === kindFilter) && (!monthFilter || e.expense_date.startsWith(monthFilter))
-  )), [vehicle, kindFilter, monthFilter]);
+  const periodExpenses = useMemo(() => (vehicle?.expenses || []).filter((e) => inRange(e.expense_date, range)), [vehicle, range]);
+  const periodTrips = useMemo(() => (vehicle?.incomes || []).filter((i) => inRange(i.income_date, range)), [vehicle, range]);
+  const shown = useMemo(() => periodExpenses.filter((e) => !kindFilter || e.kind === kindFilter), [periodExpenses, kindFilter]);
   const shownTotal = shown.reduce((sum, e) => sum + Number(e.amount), 0);
 
   const back = (
@@ -72,7 +77,10 @@ const VehicleDetail = ({ id, onBack }) => {
     );
   }
 
-  const { fuel, documents, by_kind: byKind } = vehicle;
+  const { documents } = vehicle;
+  // All time comes from the server, a period is worked out from its trips and expenses
+  const totals = filtered ? totalsOf(vehicle, periodTrips, periodExpenses, range) : vehicle;
+  const { fuel, by_kind: byKind } = totals;
   const canAdd = can('vehicles.create');
 
   const deleteVehicle = async () => {
@@ -135,12 +143,32 @@ const VehicleDetail = ({ id, onBack }) => {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60">
+          {PERIODS.map((p) => (
+            <button key={p.id} type="button" onClick={() => setPeriod(p.id)} aria-pressed={period === p.id}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg whitespace-nowrap cursor-pointer ${
+                period === p.id ? 'bg-[#9B1C1C] text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+        {period === 'custom' && (
+          <>
+            <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} title="From" className={toolbarInputCls} />
+            <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} title="To" className={toolbarInputCls} />
+          </>
+        )}
+        {filtered && <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{range.from ? dayLabel(range.from) : 'Start'} - {range.to ? dayLabel(range.to) : 'today'}</span>}
+      </div>
+
       <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
-        <StatCard icon={FaHandHoldingUsd} tone="emerald" valueClass="sm:!text-xl" label="Earned" value={fmt(vehicle.earned)} hint={`Received ${fmt(vehicle.received)}`} />
-        <StatCard icon={FaWallet} tone="amber" valueClass="sm:!text-xl" label="Spent" value={fmt(vehicle.total_spent)} hint={`This month ${fmt(vehicle.this_month)}`} />
-        <StatCard icon={FaChartLine} tone={vehicle.profit < 0 ? 'rose' : 'emerald'} valueClass="sm:!text-xl" label={vehicle.profit < 0 ? 'Loss' : 'Profit'} value={fmt(Math.abs(vehicle.profit))} hint="Earned minus spent" />
-        <StatCard icon={FaUserClock} tone={vehicle.udhaar > 0 ? 'rose' : 'emerald'} valueClass="sm:!text-xl" label="Udhaar to receive" value={fmt(vehicle.udhaar)} hint={`Cash balance ${fmt(vehicle.cash_balance)}`} />
-        <StatCard icon={FaTruck} tone="indigo" valueClass="sm:!text-xl" label="Total cost" value={fmt(vehicle.total_cost)} hint={`Price ${fmt(vehicle.purchase_price)} + spent`} />
+        <StatCard icon={FaHandHoldingUsd} tone="emerald" valueClass="sm:!text-xl" label="Earned" value={fmt(totals.earned)} hint={`Received ${fmt(totals.received)}`} />
+        <StatCard icon={FaWallet} tone="amber" valueClass="sm:!text-xl" label="Spent" value={fmt(totals.total_spent)} hint={filtered ? 'In these dates' : `This month ${fmt(vehicle.this_month)}`} />
+        <StatCard icon={FaChartLine} tone={totals.profit < 0 ? 'rose' : 'emerald'} valueClass="sm:!text-xl" label={totals.profit < 0 ? 'Loss' : 'Profit'} value={fmt(Math.abs(totals.profit))} hint="Earned minus spent" />
+        <StatCard icon={FaUserClock} tone={totals.udhaar > 0 ? 'rose' : 'emerald'} valueClass="sm:!text-xl" label="Udhaar to receive" value={fmt(totals.udhaar)} hint={`Cash balance ${fmt(totals.cash_balance)}`} />
+        <StatCard icon={FaTruck} tone="indigo" valueClass="sm:!text-xl" label="Total cost" value={fmt(vehicle.total_cost)} hint={`Price ${fmt(vehicle.purchase_price)} + spent (all time)`} />
         <StatCard icon={FaGasPump} tone="slate" valueClass="sm:!text-xl" label="Average" value={fuel.average ? `${fuel.average} km/litre` : '-'}
           hint={fuel.average ? `Fuel ${fmt(fuel.cost_per_km)} per km` : 'Needs two fuel entries with the meter'} />
       </div>
@@ -183,8 +211,8 @@ const VehicleDetail = ({ id, onBack }) => {
       </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto !mt-3">
-        {tab === 'ledger' && <VehicleLedger vehicle={vehicle} onChanged={load} />}
-        {tab === 'trips' && <VehicleEarnings vehicle={vehicle} onChanged={load} />}
+        {tab === 'ledger' && <VehicleLedger vehicle={vehicle} range={range} onChanged={load} />}
+        {tab === 'trips' && <VehicleEarnings vehicle={{ ...vehicle, incomes: periodTrips }} filtered={filtered} onChanged={load} />}
         {tab === 'expenses' && (
         <>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800">
@@ -194,15 +222,14 @@ const VehicleDetail = ({ id, onBack }) => {
               <option value="">All kinds</option>
               {EXPENSE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
             </select>
-            <input type="month" value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} title="Month" className={toolbarInputCls} />
-            {(kindFilter || monthFilter) && (
-              <button type="button" onClick={() => { setKindFilter(''); setMonthFilter(''); }} className="text-xs font-bold text-rose-600 dark:text-rose-400 cursor-pointer">Clear</button>
+            {kindFilter && (
+              <button type="button" onClick={() => setKindFilter('')} className="text-xs font-bold text-rose-600 dark:text-rose-400 cursor-pointer">Clear</button>
             )}
           </div>
         </div>
         {shown.length === 0 ? (
           <EmptyState icon={FaWallet} title={vehicle.expense_count ? 'No expense found' : 'No expense yet'}
-            text={vehicle.expense_count ? 'Try another kind or month.' : 'Press Add Expense for fuel, repair, documents or the driver salary.'} />
+            text={vehicle.expense_count ? 'Try another kind or date.' : 'Press Add Expense for fuel, repair, documents or the driver salary.'} />
         ) : (
           <CardTable className="w-full">
             <thead className="bg-slate-50 dark:bg-slate-800/60">
@@ -227,8 +254,7 @@ const VehicleDetail = ({ id, onBack }) => {
                   <td className={`${tdClass} text-right font-bold whitespace-nowrap`}>{fmt(e.amount)}</td>
                   <td className={tdClass}>
                     <div className="flex items-center justify-end gap-1.5">
-                      {/* A trip expense is changed from its trip */}
-                      {can('vehicles.update') && !e.vehicle_income_id && (
+                      {can('vehicles.update') && (
                         <button onClick={() => setExpenseForm({ expense: e })} title="Edit" aria-label="Edit expense"
                           className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                           <FaEdit size={12} />

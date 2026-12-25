@@ -15,6 +15,15 @@ export const ENTRY_TYPES = {
   Receive_Back: { label: 'Received back', big: 'RECEIVED BACK', in: true, adds: false },
 };
 
+/** What a balance means. Below zero = more was paid back than was taken or given: an advance. */
+export const standing = (type, balance) => {
+  const borrowed = type === 'Borrowed';
+  const amount = Math.abs(Math.round(balance * 100) / 100);
+  if (!amount) return { amount: 0, short: 'Cleared', label: borrowed ? 'Still to pay' : 'Still to receive' };
+  if (balance > 0) return { amount, short: borrowed ? 'To pay' : 'To receive', label: borrowed ? 'Still to pay' : 'Still to receive' };
+  return { amount, advance: true, short: borrowed ? 'Advance, to receive' : 'Advance, to return', label: borrowed ? 'Advance (to receive)' : 'Advance (to return)' };
+};
+
 /**
  * Paper slip of one owner ledger entry (80mm).
  * entry comes from ledgerOf() in OwnerLedger: it has the totals as they were after this entry.
@@ -39,7 +48,7 @@ const OwnerSlip = ({ party, entry, id, ref, className = '' }) => {
       <Divider />
       <Line label={borrowed ? 'Total taken' : 'Total given'} value={money(entry.total)} />
       <Line label={borrowed ? 'Paid back' : 'Received back'} value={money(entry.settled)} />
-      <Line label={borrowed ? 'Still to pay' : 'Still to receive'} value={money(entry.balance)} bold />
+      <Line label={standing(party.type, entry.balance).label} value={money(standing(party.type, entry.balance).amount)} bold />
 
       <div className="mt-8 grid grid-cols-2 gap-4 text-center text-[10px]">
         <div className="border-t border-black pt-1">Owner</div>

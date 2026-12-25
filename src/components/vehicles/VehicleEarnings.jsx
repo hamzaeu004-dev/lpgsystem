@@ -12,12 +12,27 @@ const thClass = 'px-4 py-3 text-left text-xs font-bold uppercase tracking-wider 
 const tdClass = 'px-4 py-3 text-sm text-slate-700 dark:text-slate-200';
 const iconBtn = 'p-2 rounded-lg border cursor-pointer';
 
+/**
+ * Km per litre of every fuel entry with a meter reading: km since the fill before it, divided by its litres.
+ * The first fill has no average, it only sets the starting point.
+ */
+const fillAverages = (expenses) => {
+  const fills = expenses.filter((x) => x.kind === 'fuel' && x.meter_reading !== null)
+    .sort((a, b) => a.meter_reading - b.meter_reading || a.id - b.id);
+  return Object.fromEntries(fills.slice(1).map((x, n) => {
+    const km = x.meter_reading - fills[n].meter_reading;
+    return [x.id, km > 0 && Number(x.litres) > 0 ? { km, average: Math.round((km / Number(x.litres)) * 100) / 100 } : null];
+  }));
+};
+
 const dueOf = (i) => Number(i.total_amount) - i.receipts.reduce((sum, r) => sum + Number(r.amount), 0);
 
 /** The trips of a vehicle: earning, expenses, profit, money received and udhaar of each */
-const VehicleEarnings = ({ vehicle, onChanged }) => {
+const VehicleEarnings = ({ vehicle, filtered = false, onChanged }) => {
   const [editing, setEditing] = useState(null);
   const [receiving, setReceiving] = useState(null);
+
+  const averages = fillAverages(vehicle.expenses);
 
   const run = async (question, action) => {
     if (!window.confirm(question)) return;
@@ -30,7 +45,10 @@ const VehicleEarnings = ({ vehicle, onChanged }) => {
   };
 
   if (vehicle.incomes.length === 0) {
-    return <EmptyState icon={FaTruck} title="No trip yet" text="Press Add Trip to write its earning and expenses together." />;
+    return (
+      <EmptyState icon={FaTruck} title={filtered ? 'No trip in these dates' : 'No trip yet'}
+        text={filtered ? 'Choose other dates or All time.' : 'Press Add Trip to write its earning and expenses together.'} />
+    );
   }
 
   return (
@@ -68,6 +86,7 @@ const VehicleEarnings = ({ vehicle, onChanged }) => {
                   {costs.map((x) => (
                     <p key={x.id} className="text-xs whitespace-nowrap text-slate-500 dark:text-slate-400">
                       {x.title || kindInfo(x.kind).label} <span className="font-bold text-rose-600 dark:text-rose-400">{fmt(x.amount)}</span>
+                      {averages[x.id] && <span className="block text-[11px] font-bold text-indigo-600 dark:text-indigo-400">{averages[x.id].km} km · {averages[x.id].average} km/litre</span>}
                     </p>
                   ))}
                   {costs.length > 1 && <p className="text-xs font-bold whitespace-nowrap">Total {fmt(spent)}</p>}

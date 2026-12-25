@@ -32,8 +32,8 @@ const VehicleIncomeForm = ({ vehicle, income = null, onClose, onSaved }) => {
   // Expenses of this trip. A saved one has an id, a new one only a key.
   const [rows, setRows] = useState(() => (vehicle.expenses || [])
     .filter((x) => income && x.vehicle_income_id === income.id)
-    .map((x) => ({ key: x.id, id: x.id, kind: x.kind, amount: Number(x.amount), title: x.title || '', litres: x.litres ? Number(x.litres) : '' })));
-  const addRow = (kind) => setRows((list) => [...list, { key: `n${Date.now()}${list.length}`, kind, amount: '', title: '', litres: '' }]);
+    .map((x) => ({ key: x.id, id: x.id, kind: x.kind, amount: Number(x.amount), title: x.title || '', litres: x.litres ? Number(x.litres) : '', meter: x.meter_reading ?? '' })));
+  const addRow = (kind) => setRows((list) => [...list, { key: `n${Date.now()}${list.length}`, kind, amount: '', title: '', litres: '', meter: '' }]);
   const setRow = (key, field, value) => setRows((list) => list.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
   const spent = rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   const hasNewRow = rows.some((r) => !r.id);
@@ -53,7 +53,7 @@ const VehicleIncomeForm = ({ vehicle, income = null, onClose, onSaved }) => {
       ...(!income && received > 0 ? { received } : {}),
       // The drawer is needed when money comes in or a new expense goes out
       ...((!income && received > 0) || hasNewRow ? { branch_id: form.branch_id, payment_method: form.payment_method } : {}),
-      expenses: rows.map((r) => ({ id: r.id || null, kind: r.kind, amount: Number(r.amount), title: r.title.trim() || null, litres: r.litres || null })),
+      expenses: rows.map((r) => ({ id: r.id || null, kind: r.kind, amount: Number(r.amount), title: r.title.trim() || null, litres: r.litres || null, meter_reading: r.meter === '' ? null : Number(r.meter) })),
     };
     setSaving(true);
     try {
@@ -102,7 +102,8 @@ const VehicleIncomeForm = ({ vehicle, income = null, onClose, onSaved }) => {
         <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-3">
           <p className="text-xs font-black text-slate-700 dark:text-slate-200">Trip expenses</p>
           {rows.map((r) => (
-            <div key={r.key} className="flex items-center gap-2">
+            <div key={r.key} className="space-y-2">
+            <div className="flex items-center gap-2">
               <select value={r.kind} onChange={(e) => setRow(r.key, 'kind', e.target.value)} aria-label="Expense kind" className={`${inputCls} !w-32 shrink-0 cursor-pointer`}>
                 {TRIP_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
               </select>
@@ -113,6 +114,11 @@ const VehicleIncomeForm = ({ vehicle, income = null, onClose, onSaved }) => {
                 <input type="text" maxLength={100} placeholder="Detail" aria-label="Expense detail" value={r.title} onChange={(e) => setRow(r.key, 'title', e.target.value)} className={`${inputCls} !w-0 flex-1 min-w-0`} />
               )}
               <button type="button" onClick={() => setRows((list) => list.filter((x) => x.key !== r.key))} title="Remove" aria-label="Remove expense" className="p-1.5 shrink-0 text-rose-600 cursor-pointer"><FaTimes /></button>
+            </div>
+            {r.kind === 'fuel' && (
+              <input type="number" min="0" step="1" inputMode="numeric" placeholder="Meter reading (km), for the average" aria-label="Meter reading"
+                value={r.meter} onChange={(e) => setRow(r.key, 'meter', e.target.value)} className={inputCls} />
+            )}
             </div>
           ))}
           <div className="flex flex-wrap gap-2">
